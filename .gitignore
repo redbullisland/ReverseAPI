@@ -79,3 +79,6 @@ next-env.d.ts
 Thumbs.db
 .DS_Store
 frida
+# --- Chrome partial downloads ---
+*.crdownload
+/Unconfirmed/
