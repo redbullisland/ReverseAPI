@@ -25,7 +25,7 @@
 - `D:\ReverseAPI\eyecon_apktool` — apktool decode (resources + smali, ground truth).
 - `D:\ReverseAPI\eyecon_jadx` — jadx `--deobf` decompile (57,115 Java files).
 - `D:\ReverseAPI\eyecon_jadx_badcode` — second jadx pass with `--show-bad-code` (514 errors; no material recovery).
-- `D:\ReverseAPI\EYECON_ENDPOINTS.md` — consolidated endpoint/crypto/remote-config report.
+- `D:\ReverseAPI\eyecon\EYECON_ENDPOINTS.md` — consolidated endpoint/crypto/remote-config report.
 
 Key findings (confirmed in decompiled sources):
 - Request:
@@ -66,11 +66,11 @@ Key findings (confirmed in decompiled sources):
 - App is not debuggable, `allowBackup=false`, network config trusts **system CAs only**. Plain user-CA mitm will not work; `run-as`/`adb backup` will not work.
 
 ### Webapp (done, needs restart)
-Primary app: **`D:\ReverseAPI\eyecon_lookup_react`** (Vite + React, dependency-light after `npm install`).
+Primary app: **`D:\ReverseAPI\eyecon\eyecon_lookup_react`** (Vite + React, dependency-light after `npm install`).
 
 Files:
 ```text
-D:\ReverseAPI\eyecon_lookup_react\
+D:\ReverseAPI\eyecon\eyecon_lookup_react\
   package.json
   vite.config.js          # Vite plugin exposes /api/lookup in dev AND preview
   api\eyecon.js           # request builder, auth checksum, response parser
@@ -87,7 +87,7 @@ Status:
 - `npm run build` succeeded.
 - Dev server was started but later killed by tool timeout; **restart it next day**:
   ```powershell
-  cd D:\ReverseAPI\eyecon_lookup_react
+  cd D:\ReverseAPI\eyecon\eyecon_lookup_react
   npm run dev
   ```
   URL: `http://127.0.0.1:5173`.
@@ -96,7 +96,7 @@ Status:
 - Normalization verified: `01632-027018` → `8801632027018`.
 - API test with fake CID returned clean `401` + error message; no crash.
 
-Old Python version still exists at `D:\ReverseAPI\eyecon_lookup_webapp` but is **stopped and superseded**.
+Old Python version still exists at `D:\ReverseAPI\eyecon\eyecon_lookup_webapp` but is **stopped and superseded**.
 
 ---
 
@@ -252,7 +252,7 @@ Alternative: Frida hook `com.eyecon.global.Registration.Authenticator.d()` (real
 
 ### Step F — Run the lookup
 ```powershell
-cd D:\ReverseAPI\eyecon_lookup_react
+cd D:\ReverseAPI\eyecon\eyecon_lookup_react
 npm run dev
 ```
 Open `http://127.0.0.1:5173`, paste the CID, keep **Bangladesh (+880)**, enter `01632-027018`, click **Look up**. Then switch mode to **Search** to view all name values (name history).
@@ -613,7 +613,7 @@ DOM or bundle. Local live lookup verification returned Eyecon `TAS IF?` and True
 
 Root docs were brought current: `README.md` now describes the Cloudflare Pages deployment and
 relay, `AGENTS.md` reflects completed research, `GIT_WORKFLOW.md` includes `.wrangler/`, and
-`EYECON_ENDPOINTS.md`/this file use the temporary `eyecon_tool.apk` regeneration path.
+`eyecon/EYECON_ENDPOINTS.md`/this file use the temporary `eyecon_tool.apk` regeneration path.
 
 Removed from disk (all were gitignored derived/scratch files): the duplicate `eyecon.apk`, all
 debuggable/gadget APK rebuilds and their `.idsig` files, the x86 `frida-server` and its `.xz`,

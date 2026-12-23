@@ -1,7 +1,7 @@
 import frida, time, os, sys
 
 LOG = r'D:\ReverseAPI\frida_capture.log'
-SCRIPT = r'D:\ReverseAPI\eyecon_hook.js'
+SCRIPT = r'D:\ReverseAPI\eyecon\eyecon_hook.js'
 
 def on_message(message, data):
     try:

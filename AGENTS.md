@@ -13,9 +13,10 @@
 
 ## What is tracked vs. on-disk only
 
-- **Tracked:** markdown notes (`HANDOFF.md`, `EYECON_ENDPOINTS.md`, `README.md`,
+- **Tracked:** markdown notes (`HANDOFF.md`, `eyecon/EYECON_ENDPOINTS.md`, `README.md`,
   `AGENTS.md`, `GIT_WORKFLOW.md`, `cid.txt`), helper scripts (`*.ps1`, `*.bat`),
-  Frida hooks (`eyecon_hook*.js`), the Vite React reference app, the client-only
+  Frida hooks (`eyecon/eyecon_hook*.js`), the Vite React reference app
+  (`eyecon/eyecon_lookup_react/`) and legacy prototype (`eyecon/eyecon_lookup_webapp/`), the client-only
   Next.js `app/`, and the TrueCaller notes in `truecaller_research/`.
 - **Not tracked (see `.gitignore`):** APKs, `*_apktool/`, `*_jadx/`, `*_jadx_badcode/`,
   Frida binaries, `*.msi`/`*.xz`, logs, runtime DBs, `node_modules/`, `.next/`,
@@ -38,7 +39,7 @@
    `sqlite3`. Do **not** grep raw bytes for the CID (adjacent type-marker bytes create
    false endings).
 4. **Live requests** — use the CID from `cid.txt`; `e-auth-c` checksum algorithm is in
-   `eyecon_lookup_react/api/eyecon.js`. Both Caller ID and Search modes return 200.
+   `eyecon/eyecon_lookup_react/api/eyecon.js`. Both Caller ID and Search modes return 200.
 
 ## Devices
 
@@ -53,7 +54,7 @@
 - `app/` is deliberately **client-only** (no Next.js API routes): credentials are
   entered in the UI and kept in that browser's `localStorage`. Never hardcode real
   secrets in source or commit `.env*` files. See `app/README.md`.
-- Add any new endpoint/auth/checksum findings to `EYECON_ENDPOINTS.md` and update
+- Add any new endpoint/auth/checksum findings to `eyecon/EYECON_ENDPOINTS.md` and update
   `HANDOFF.md` final status.
 - Document regeneration steps for any new decompiled tree in `README.md`.
 

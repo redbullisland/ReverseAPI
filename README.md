@@ -13,14 +13,14 @@ frontend that reproduces their name + spam lookups.
 | Path | Tracked? | Purpose |
 | --- | --- | --- |
 | `HANDOFF.md` | yes | Research handoff / full history and final status |
-| `EYECON_ENDPOINTS.md` | yes | Eyecon endpoint, auth, checksum, and response-field report |
+| `eyecon/EYECON_ENDPOINTS.md` | yes | Eyecon endpoint, auth, checksum, and response-field report |
 | `AGENTS.md` | yes | Instructions for AI agents working in this repo |
 | `GIT_WORKFLOW.md` | yes | Branch/commit rules, tracked vs ignored, module onboarding |
 | `cid.txt` | yes | The real server-issued Eyecon CID (checksum `38`) |
 | `*.ps1`, `*.bat` | yes | Emulator / capture helper scripts |
-| `eyecon_hook*.js` | yes | Frida hook scripts used for dynamic analysis |
-| `eyecon_lookup_react/` | yes | Working Vite+React webapp (reference; CID pre-filled) |
-| `eyecon_lookup_webapp/` | yes | Original plain Python/HTML prototype (reference) |
+| `eyecon/eyecon_hook*.js` | yes | Frida hook scripts used for dynamic analysis |
+| `eyecon/eyecon_lookup_react/` | yes | Working Vite+React webapp (reference; CID pre-filled) |
+| `eyecon/eyecon_lookup_webapp/` | yes | Original plain Python/HTML prototype (reference) |
 | `app/` | yes | **Client-only Next.js app deployed to Cloudflare Pages** (no API routes) |
 | `app/public/import_credentials.py` | yes | Local-only ADB fallback for your own debuggable/rooted phone (no uploads) |
 | `app/public/apks/*.apk` | no | Rebuilt debuggable APKs served to the WebUSB installer (gitignored via `*.apk`) |
@@ -90,16 +90,16 @@ jadx --deobf -d truecaller_jadx "Truecaller - Phone Call Blocker v26.43.5 [FileC
   `shared_preference_v2` of `databases/contactdb` (key `clientId`), **not** in XML prefs.
 - Valid CID and verified live lookups are in `HANDOFF.md` (final status section) and `cid.txt`.
 
-See `EYECON_ENDPOINTS.md` for the full endpoint map.
+See `eyecon/EYECON_ENDPOINTS.md` for the full endpoint map.
 
 ---
 
 ## Webapps
 
-### Reference (Vite + React) — `eyecon_lookup_react/`
+### Reference (Vite + React) — `eyecon/eyecon_lookup_react/`
 
 ```bat
-cd eyecon_lookup_react
+cd eyecon\eyecon_lookup_react
 npm install
 npm run dev -- --host 127.0.0.1
 ```

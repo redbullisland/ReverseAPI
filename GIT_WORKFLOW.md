@@ -35,8 +35,8 @@ and regeneration commands.
 | --- | --- |
 | `*.md` notes, `cid.txt` | `*.apk`, `*.apk.idsig`, `*.keystore`, `*.jks` |
 | `*.ps1`, `*.bat`, `*.py` helpers | `*_apktool/`, `*_jadx/`, `*_jadx_badcode/` |
-| `eyecon_hook*.js` Frida hooks | Frida binaries, `*.msi`, `*.xz`, `*.zip`, tool folders |
-| `eyecon_lookup_react/`, `eyecon_lookup_webapp/` | `*.log`, `logcat_*.txt`, `*_out.txt`, runtime `*.db` / `*.sqlite*` |
+| `eyecon/eyecon_hook*.js` Frida hooks | Frida binaries, `*.msi`, `*.xz`, `*.zip`, tool folders |
+| `eyecon/` (endpoints doc, hooks, legacy reference webapps) | `*.log`, `logcat_*.txt`, `*_out.txt`, runtime `*.db` / `*.sqlite*` |
 | `app/` (Next.js source + lockfile) | `node_modules/`, `dist/`, `.next/`, `out/`, `.vercel/`, `.wrangler/`, `*.tsbuildinfo` |
 | `truecaller_research/` notes | `.env`, `.env.*` (except `*.env.example` templates) |
 

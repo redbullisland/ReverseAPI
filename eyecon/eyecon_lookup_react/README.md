@@ -10,7 +10,7 @@ The country-code dropdown defaults to **Bangladesh (+880)**.
 ## Run
 
 ```powershell
-cd D:\ReverseAPI\eyecon_lookup_react
+cd D:\ReverseAPI\eyecon\eyecon_lookup_react
 npm install
 npm run dev
 ```

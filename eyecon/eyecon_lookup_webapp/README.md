@@ -8,7 +8,7 @@ A dependency-free web page for testing the two `getnames.jsp` variants recovered
 ## Run
 
 ```powershell
-cd D:\ReverseAPI\eyecon_lookup_webapp
+cd D:\ReverseAPI\eyecon\eyecon_lookup_webapp
 python server.py
 ```
 
