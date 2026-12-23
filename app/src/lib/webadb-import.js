@@ -4,6 +4,30 @@
 
 const EYECON_PACKAGE = 'com.eyecon.global';
 const TRUECALLER_PACKAGE = 'com.truecaller';
+
+export const USB_APPS = {
+  eyecon: {
+    packageName: EYECON_PACKAGE,
+    label: 'Eyecon',
+    component: 'com.eyecon.global/com.eyecon.global.MainScreen.MainActivity',
+    notInstalledCode: 'EYECON_NOT_INSTALLED',
+    apkPath: '/apks/eyecon_debuggable.apk',
+    apkName: 'eyecon_debuggable.apk',
+    secretLabel: 'CID',
+    setupHint: 'Complete Eyecon registration on the phone, then pull the CID.',
+  },
+  truecaller: {
+    packageName: TRUECALLER_PACKAGE,
+    label: 'TrueCaller',
+    component: 'com.truecaller/com.truecaller.ui.TruecallerInit',
+    notInstalledCode: 'TRUECALLER_NOT_INSTALLED',
+    apkPath: '/apks/truecaller_debuggable.apk',
+    apkName: 'truecaller_debuggable.apk',
+    secretLabel: 'installationId',
+    setupHint: 'Sign in to TrueCaller on the phone and run one search, then pull the installationId.',
+  },
+};
+
 const CONTACTDB = 'databases/contactdb';
 const CONTACTDB_WAL = 'databases/contactdb-wal';
 
@@ -75,7 +99,7 @@ async function closeUsbDevice(device) {
   }
 }
 
-export async function connectUsbDevice() {
+export async function connectUsbDevice(options = {}) {
   if (!isWebUsbAvailable()) {
     fail(
       'WEBUSB_UNSUPPORTED',
@@ -90,13 +114,23 @@ export async function connectUsbDevice() {
   }
 
   let device;
-  try {
-    device = await manager.requestDevice();
-  } catch (error) {
-    if (String(error?.name || '') === 'NotFoundError') {
-      fail('NO_USB_DEVICE', 'No device was selected in the browser picker.');
+  if (options.preferExisting !== false) {
+    try {
+      const existing = await manager.getDevices();
+      if (existing.length) device = existing[0];
+    } catch {
+      // Fall through to the chooser if previously granted devices cannot be listed.
     }
-    throw error;
+  }
+  if (!device) {
+    try {
+      device = await manager.requestDevice();
+    } catch (error) {
+      if (String(error?.name || '') === 'NotFoundError') {
+        fail('NO_USB_DEVICE', 'No device was selected in the browser picker.');
+      }
+      throw error;
+    }
   }
   if (!device) fail('NO_USB_DEVICE', 'No device was selected in the browser picker.');
 
@@ -191,8 +225,59 @@ async function assertInstalled(adb, packageName, code, label) {
   }
 }
 
-/** Push a locally chosen APK to /data/local/tmp and run `pm install -r` over WebUSB. */
-export async function installApkViaUsb(adb, file) {
+async function packageInstalled(adb, packageName) {
+  const result = await runText(adb, ['pm', 'path', packageName]);
+  return result.stdout.startsWith('package:');
+}
+
+function withProgress(stream, total, onProgress) {
+  if (!onProgress || typeof TransformStream === 'undefined') return stream;
+  let loaded = 0;
+  let lastPercent = -1;
+  let lastReport = 0;
+  return stream.pipeThrough(
+    new TransformStream({
+      transform(chunk, controller) {
+        loaded += chunk.byteLength;
+        const now = Date.now();
+        const percent = total > 0 ? Math.min(100, Math.floor((loaded / total) * 100)) : null;
+        if (percent !== lastPercent || now - lastReport > 500) {
+          lastPercent = percent ?? -1;
+          lastReport = now;
+          onProgress({ loaded, total, percent });
+        }
+        controller.enqueue(chunk);
+      },
+    })
+  );
+}
+
+/** Fetch the debuggable APK built from the project tree into app/public/apks/. */
+export async function fetchProjectApk(key) {
+  const app = USB_APPS[key];
+  if (!app) fail('UNKNOWN_PROVIDER', `Unknown provider: ${key}`);
+  let response;
+  try {
+    response = await fetch(app.apkPath, { cache: 'no-store' });
+  } catch (error) {
+    fail('APK_NOT_FOUND', `Could not fetch ${app.apkPath}: ${String(error?.message || error)}`);
+  }
+  const contentType = String(response.headers.get('content-type') || '');
+  if (!response.ok || !response.body || /text\/html|application\/json/i.test(contentType)) {
+    fail(
+      'APK_NOT_FOUND',
+      `Project APK was not found at ${app.apkPath} (HTTP ${response.status}). Build it into app/public/apks/${app.apkName} or choose a file.`
+    );
+  }
+  return {
+    name: app.apkName,
+    size: Number(response.headers.get('content-length') || 0),
+    stream: () => response.body,
+  };
+}
+
+/** Push a locally chosen or project APK to /data/local/tmp and run `pm install -r -d`. */
+export async function installApkViaUsb(adb, file, options = {}) {
   const name = String(file?.name || '').trim();
   if (!/\.apk$/i.test(name)) {
     fail('APK_INVALID', 'Choose a file ending in .apk.');
@@ -206,7 +291,8 @@ export async function installApkViaUsb(adb, file) {
   let sync;
   try {
     sync = await adb.sync();
-    await sync.write({ filename: remotePath, file: file.stream(), permission: 0o644 });
+    const stream = withProgress(file.stream(), Number(file.size) || 0, options.onProgress);
+    await sync.write({ filename: remotePath, file: stream, permission: 0o644 });
     await sync.dispose();
     sync = null;
   } catch (error) {
@@ -221,8 +307,15 @@ export async function installApkViaUsb(adb, file) {
   }
 
   try {
-    const result = await runText(adb, ['pm', 'install', '-r', remotePath]);
+    // -d permits a version downgrade when a newer stock build is installed.
+    const result = await runText(adb, ['pm', 'install', '-r', '-d', remotePath]);
     const output = `${result.stdout}\n${result.stderr}`.trim();
+    if (/INSTALL_FAILED_UPDATE_INCOMPATIBLE|signatures do not match|incompatible/i.test(output)) {
+      fail(
+        'APK_REPLACE_REQUIRED',
+        'The installed app was signed with a different key. Uninstalling it first (which clears its app data) is required to install this build.'
+      );
+    }
     if (!/success/i.test(result.stdout) || /failure/i.test(output)) {
       fail('APK_INSTALL_FAILED', `pm install reported: ${output || 'no output'}`);
     }
@@ -237,6 +330,42 @@ export async function installApkViaUsb(adb, file) {
       // Best-effort cleanup only; an install already succeeded or failed.
     }
   }
+}
+
+/** Remove an installed provider app (used when replacing a stock build with the debug build). */
+export async function uninstallPackageViaUsb(adb, key) {
+  const app = USB_APPS[key];
+  if (!app) fail('UNKNOWN_PROVIDER', `Unknown provider: ${key}`);
+  if (!(await packageInstalled(adb, app.packageName))) return '';
+  let result;
+  try {
+    result = await runText(adb, ['pm', 'uninstall', app.packageName]);
+  } catch (error) {
+    fail('APP_UNINSTALL_FAILED', `Could not remove ${app.label}: ${String(error?.message || error)}`);
+  }
+  const output = `${result.stdout}\n${result.stderr}`.trim();
+  if (!/success/i.test(result.stdout)) {
+    fail('APP_UNINSTALL_FAILED', `pm uninstall ${app.packageName} reported: ${output || 'no output'}`);
+  }
+  return output;
+}
+
+/** Launch the provider's main activity on the connected phone. */
+export async function launchAppViaUsb(adb, key) {
+  const app = USB_APPS[key];
+  if (!app) fail('UNKNOWN_PROVIDER', `Unknown provider: ${key}`);
+  await assertInstalled(adb, app.packageName, app.notInstalledCode, app.label);
+  try {
+    await runText(adb, ['input', 'keyevent', 'KEYCODE_WAKEUP']);
+  } catch {
+    // Best-effort screen wake; the app still launches if the device has a secure lock.
+  }
+  const result = await runText(adb, ['am', 'start', '-n', app.component]);
+  const output = `${result.stdout}\n${result.stderr}`.trim();
+  if (result.exitCode !== 0 || /error:|exception|does not exist|unable to resolve/i.test(output)) {
+    fail('APP_LAUNCH_FAILED', `Could not open ${app.label}: ${output || 'am start failed'}`);
+  }
+  return output;
 }
 
 // ---------------------------------------------------------------------------

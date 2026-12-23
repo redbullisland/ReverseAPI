@@ -14,22 +14,22 @@ export const SECRET_FIELDS = [
   {
     key: 'token',
     label: 'Bearer token (installationId)',
-    help: 'Paste the installationId from account.xml in your own signed-in TrueCaller app. Expires ~72 h after fetch. Stored only in this browser.',
+    help: 'installationId from account.xml in your app. Expires ~72 h.',
   },
   {
     key: 'host',
     label: 'Search host',
-    help: 'search5 (default), search5-eu, or search5-noneu — the app selects by region.',
+    help: 'search5 (default), search5-eu, or search5-noneu.',
   },
   {
     key: 'type',
     label: 'Search type',
-    help: '2 = caller ID (recommended); 4 = global search; 19/20 = other lookup contexts.',
+    help: '2 = caller ID (default), 4 = global search.',
   },
   {
     key: 'accept',
     label: 'Accept header',
-    help: 'application/json (default). The stock app declares application/x-protobuf and adds encoding=json; try that here if JSON is rejected.',
+    help: 'application/json (default).',
   },
 ];
 

@@ -88,12 +88,46 @@ them and click **Save settings** yourself.
    [Zadig](https://zadig.akeo.ie/).
 2. On the phone, enable **Developer options** and **USB debugging**.
 3. Connect by USB, unlock the phone, and accept **Allow USB debugging?**
-4. Keep the dialog open and click **Connect & read**. Per-step **pending / running / success /
-   failed** statuses show what happened; **Retry connection**, **Retry Eyecon** and
+4. Keep the dialog open and click **Connect & read**. If this browser profile already granted WebUSB
+   access to the phone, the app reuses it via `navigator.usb.getDevices()` without showing a picker;
+   otherwise select the phone once in the Chrome/Edge picker. Per-step **pending / running / success
+   / failed** statuses show what happened; **Retry connection**, **Retry Eyecon** and
    **Retry TrueCaller** repeat only the failed step.
-5. A `*_NOT_INSTALLED` row offers **Open install page** and **Install APK via WebUSB**. The latter
-   pushes a locally chosen APK to `/data/local/tmp`, runs `pm install -r`, cleans up, and retries
-   that provider. Only install APKs you trust.
+5. Once connected, each provider row offers **Install project APK**, **Choose APK…**, **Open app**,
+   and **Pull CID** / **Pull installationId**. **Install project APK** fetches the debuggable build
+   from `app/public/apks/` (`eyecon_debuggable.apk` / `truecaller_debuggable.apk`), pushes it to
+   `/data/local/tmp`, runs `pm install -r -d` (allowing the older debug build to downgrade a newer
+   stock build), cleans up, and launches the app with `am start -n`. If the installed app has a
+   different signature (`APK_REPLACE_REQUIRED`) or a stock build is not debuggable, the row shows
+   **Uninstall & install project APK**; it asks for confirmation because uninstalling clears that
+   app's data. Complete registration on the phone (TrueCaller also needs sign-in and one search),
+   then click the row's **Pull** button. Only install APKs you trust.
+
+`app/public/apks/*.apk` is gitignored via `*.apk`; copy the rebuilt debug APKs there locally. If a
+project APK is missing, the row reports `APK_NOT_FOUND` and **Choose APK…** still works. The rebuild
+recipes are in `HANDOFF.md` and `truecaller_research/AUTH_AND_TESTING_FINDINGS.md` §4.
+
+**Playwright / Puppeteer verification (2026-12-23)** — driving system Chrome 159 headful with
+`playwright-core` works end-to-end, but Playwright/CDP cannot click the native WebUSB chooser and
+`Browser.setPermission` rejects `usb`/`hid`/`serial`. Two details made automation possible:
+
+- The app prefers `manager.getDevices()`, so seeding the Chrome profile's
+  `Default/Preferences` → `profile.content_settings.exceptions.usb_chooser_data` for
+  `http://localhost:3000,*` with the phone's `{ name, vendor-id, product-id, serial-number }`
+  makes **Connect & read** reuse the granted device without a picker. (The Chrome policy
+  `WebUsbAllowDevicesForUrls` would also work but needs admin rights.)
+- WebUSB's Tango credential store reads its key from IndexedDB `Tango` → `Authentication`; to reuse
+  the host's existing `~/.android/adbkey` (so the phone already trusts it), store the PKCS#8 DER
+  bytes as a `Uint8Array` (not an `ArrayBuffer`).
+- Stop the host ADB server (`adb kill-server`) before connecting so WebUSB can claim the interface.
+
+With that setup on a Samsung SM-G965F (`234d6b4c170c7ece`), the app connected over WebUSB, removed
+stock Eyecon after the confirmation dialog, installed and launched both debug APKs, and re-ran the
+per-row **Open app** and **Pull** buttons. Eyecon reported `EYECON_PARSE_FAILED` until registration
+(no `clientId` row yet). TrueCaller's `account.xml` already contained an `installationId` once its
+onboarding wizard had opened, so the pull copied it to the draft with a local expiry estimate;
+sign-in plus one search are still required before a lookup is expected to work. Temp Playwright
+scripts were kept outside the repo in the opencode temp folder.
 
 A full guided page is available at **`/help`** (linked from the header and the ADB panel). It also
 records the verification result from 2026-11-26: `adb devices` listed the connected phone as

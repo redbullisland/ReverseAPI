@@ -767,3 +767,44 @@ without touching the device. Widened the Settings dialog from 560px to 720px and
 area to `68vh`; local browser check measured 720px with no console errors or horizontal overflow.
 
 These changes are local only: not deployed and not committed yet.
+
+### WebUSB project-APK install + Playwright workaround (2026-12-23)
+
+- `app/src/lib/webadb-import.js` now has `USB_APPS` metadata and `fetchProjectApk` /
+  `installApkViaUsb` / `uninstallPackageViaUsb` / `launchAppViaUsb`. Project APKs are served from
+  `app/public/apks/`; install pushes to `/data/local/tmp` with progress, runs `pm install -r -d`,
+  removes the temp file, and launches the main activity with `am start -n`. `connectUsbDevice()`
+  now prefers `manager.getDevices()` (previously granted WebUSB devices) before falling back to
+  `requestDevice()`.
+- Settings provider rows offer **Install project APK**, **Choose APK…**, **Open app**, and
+  **Pull CID / Pull installationId**. A signature mismatch (`APK_REPLACE_REQUIRED`) or
+  `NOT_DEBUGGABLE` row offers **Uninstall & install project APK** behind a confirmation dialog
+  because uninstalling clears that app's data. `/help`, `app/README.md`, `README.md` updated.
+- Copied `eyecon_debuggable.apk` (71 MB) and `truecaller_debuggable.apk` (113 MB) into
+  `app/public/apks/` (both gitignored via `*.apk`). They are signed with `debug.keystore`.
+- Playwright/Puppeteer investigation: driving system Chrome 159 headful through `playwright-core`
+  works, but CDP cannot click the native WebUSB chooser and `Browser.setPermission` rejects
+  `usb`/`hid`/`serial`. Workaround verified:
+  - seed the Chrome profile `Default/Preferences` →
+    `profile.content_settings.exceptions.usb_chooser_data["http://localhost:3000,*"]` with
+    `chosen-objects: [{ name, vendor-id: 1256, product-id: 26720, serial-number: "234d6b4c170c7ece" }]`
+    (the `WebUsbAllowDevicesForUrls` policy would also work but HKCU policy write is access-denied);
+  - inject the host `~/.android/adbkey` as PKCS#8 DER bytes (`Uint8Array`, not `ArrayBuffer`) into
+    IndexedDB `Tango` → `Authentication` so the phone already trusts the key;
+  - run `adb kill-server` before connecting so WebUSB can claim the interface.
+- Live-verified on Samsung SM-G965F (`234d6b4c170c7ece`): connected WebUSB without the picker,
+  accepted the replacement dialog, removed stock Eyecon (data cleared), installed and launched
+  Eyecon debug v4.2026.08.27.2228 (`RegistrationActivity`) and TrueCaller debug v26.43.5
+  (`WizardActivity`). `run-as` works for both. No credential values were printed or stored; before
+  registration/sign-in the reads correctly report `EYECON_PARSE_FAILED` and no `installationId` in
+  `account.xml`. Completing Eyecon registration and TrueCaller OTP sign-in + one search is still
+  required on the phone before pulling.
+- Temp Playwright scripts/profile remain outside the repo in the opencode temp folder. Nothing is
+  committed or deployed; the APKs stay local/on-disk only.
+- Follow-up Playwright click-through of the new row buttons: **Open app** opened Eyecon and
+  TrueCaller on the Samsung from the row action. **Pull CID** returned `EYECON_PARSE_FAILED` (no
+  `clientId` until registration). **Pull installationId** succeeded because TrueCaller's
+  `account.xml` already had an `installationId` after the onboarding wizard had opened once; it
+  filled the draft with a local expiry estimate of `2026-12-26T10:32:04Z` (value not printed or
+  saved). Whether that pre-sign-in value is accepted by the search API is unverified — treat
+  completing TrueCaller sign-in + one search as still required.

@@ -9,7 +9,7 @@ export const SECRET_FIELDS = [
   {
     key: 'cid',
     label: 'Client ID (e-auth / CID)',
-    help: 'Paste the clientId from your own signed-in Eyecon app. Stored only in this browser.',
+    help: 'clientId from your signed-in Eyecon app.',
   },
 ];
 

@@ -18,9 +18,10 @@ const steps = [
         >
           Android SDK Platform Tools
         </a>
-        . Use Chrome or Edge on a real desktop browser window. The embedded OpenCode browser exposes
-        WebUSB but its native device picker did not appear during testing, so it cannot complete the
-        device-selection step.
+        . Use Chrome or Edge on a real desktop browser window at <code>http://localhost:3000</code>.
+        The embedded OpenCode browser exposes WebUSB but its native device picker did not appear
+        during testing. Playwright/Puppeteer can drive system Chrome, but CDP cannot click the native
+        picker either; use the picker workaround below for automation.
       </>
     ),
   },
@@ -50,22 +51,26 @@ const steps = [
     body: (
       <>
         In the app, open <strong>Settings → Get credentials from Android (ADB) → Import via USB</strong>{' '}
-        and click <strong>Connect &amp; read</strong>. Select your phone in the browser picker. The app
-        will show pending/running/success/failed for USB connection, Eyecon CID, and TrueCaller
-        installationId. Values are only copied into the draft fields; click{' '}
-        <strong>Save settings</strong> when you have reviewed them.
+        and click <strong>Connect &amp; read</strong>. If this browser profile already granted WebUSB
+        access to the phone, the app reuses it without showing a picker; otherwise select your phone
+        once in the Chrome/Edge picker. The app shows pending/running/success/failed for USB
+        connection, Eyecon CID, and TrueCaller installationId. Values are only copied into the draft
+        fields; click <strong>Save settings</strong> when you have reviewed them.
       </>
     ),
   },
   {
-    title: 'If a provider is not installed',
+    title: 'Install or open a provider app',
     body: (
       <>
-        A failed <code>EYECON_NOT_INSTALLED</code> or <code>TRUECALLER_NOT_INSTALLED</code> row shows{' '}
-        <strong>Open install page</strong> and <strong>Install APK via WebUSB</strong>. The first opens
-        the store/search page. The second lets you choose your own APK, pushes it over the connected
-        ADB session, runs <code>pm install -r</code>, and retries that provider automatically. Only
-        install APKs you trust.
+        While USB is connected, each provider row offers <strong>Install project APK</strong>,{' '}
+        <strong>Choose APK…</strong>, <strong>Open app</strong>, and <strong>Pull CID</strong> /{' '}
+        <strong>Pull installationId</strong>. <strong>Install project APK</strong> loads the
+        debuggable build from <code>app/public/apks/</code>, pushes it over WebUSB, runs{' '}
+        <code>pm install -r -d</code>, and opens it on the phone with <code>am start</code>. A stock
+        build signed with a different key is refused; use <strong>Uninstall &amp; install project APK</strong>{' '}
+        after confirming (this clears that app&rsquo;s data). Complete registration on the phone
+        (TrueCaller also needs sign-in and one search), then click the row&rsquo;s Pull button.
       </>
     ),
   },
@@ -87,13 +92,16 @@ const steps = [
         </a>
         . After switching drivers, command-line <code>adb</code> may stop working until the driver is
         switched back. If you do not want to change drivers, use the local helper below instead.
+        With Playwright/Puppeteer, pre-seed the browser profile&rsquo;s WebUSB grant (or connect once
+        manually in that profile); the app then uses <code>navigator.usb.getDevices()</code> and skips
+        the chooser.
       </>
     ),
   },
 ];
 
 const findings = [
-  ['ADB device state', 'WORKS', 'adb devices listed jnroyp6tjzztqwfm as authorized/device.'],
+  ['ADB device state', 'WORKS', 'adb devices listed the attached phone as authorized/device.'],
   ['Embedded browser WebUSB gate', 'WORKS', 'navigator.usb was present; Connect & read was enabled.'],
   [
     'Embedded browser device picker',
@@ -101,9 +109,19 @@ const findings = [
     'Automated click produced NO_USB_DEVICE; the native picker did not appear. Use a real Chrome/Edge window.',
   ],
   [
+    'Playwright/Puppeteer picker automation',
+    'NOT POSSIBLE',
+    'System Chrome opened the native chooser; CDP cannot click it or grant usb via setPermission.',
+  ],
+  [
+    'Reuse a WebUSB grant in automation',
+    'WORKS',
+    'Seeding profile usb_chooser_data plus the app preferring getDevices() connected Chrome 159 without the chooser.',
+  ],
+  [
     'Host ADB server conflict',
     'RESOLVED',
-    'Stopping the host adb.exe with adb kill-server cleared USB_DRIVER_BUSY; WebUSB then connected in a real browser.',
+    'Stopping the host adb.exe with adb kill-server cleared USB_DRIVER_BUSY; WebUSB then connected.',
   ],
   [
     'Windows driver-level conflict',
@@ -111,9 +129,14 @@ const findings = [
     'If USB_DRIVER_BUSY returns after adb kill-server, switch the ADB interface to WinUSB with Zadig.',
   ],
   [
-    'Provider install actions',
+    'Project APK install & open',
     'WORKS',
-    'Not-installed rows show a store/search link and an APK picker that pushes/installs over WebUSB, then retries that provider.',
+    'Install project APK pushed both debug APKs over WebUSB, ran pm install -r -d, and launched Eyecon and TrueCaller.',
+  ],
+  [
+    'Replacing a stock app',
+    'WORKS',
+    'Uninstall & install project APK removed stock Eyecon after confirmation, then installed and opened the debug build.',
   ],
   [
     'Stock phone credential export',

@@ -39,14 +39,18 @@ import { PROVIDERS, getProvider, lookup } from '@/lib/providers';
 import { authChecksum } from '@/lib/providers/eyecon';
 import { COUNTRIES, loadSettings, saveSettings } from '@/lib/settings';
 import {
+  USB_APPS,
   connectUsbDevice,
   describeUsbError,
   disconnectUsbSession,
+  fetchProjectApk,
   installApkViaUsb,
   isWebUsbAvailable,
+  launchAppViaUsb,
   preloadUsbLibraries,
   readEyeconViaUsb,
   readTrueCallerViaUsb,
+  uninstallPackageViaUsb,
 } from '@/lib/webadb-import';
 
 const REQUIRED_SECRETS = { eyecon: 'cid', truecaller: 'token' };
@@ -80,6 +84,9 @@ function usbStatusClass(state) {
   }
   if (state === 'running') {
     return 'inline-flex h-5 min-w-[54px] items-center justify-center bg-accent px-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-foreground';
+  }
+  if (state === 'ready') {
+    return 'inline-flex h-5 min-w-[54px] items-center justify-center bg-[#EEF2FF] px-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-brand-blue';
   }
   return 'inline-flex h-5 min-w-[54px] items-center justify-center bg-muted px-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground';
 }
@@ -471,20 +478,82 @@ export default function Home() {
     }
   }
 
-  function isNotInstalledStep(key) {
-    return /^(EYECON|TRUECALLER)_NOT_INSTALLED:/.test(usbImport.steps[key]?.detail ?? '');
+  function stepDetail(key) {
+    return usbImport.steps[key]?.detail ?? '';
   }
 
-  async function installProviderApk(key, file) {
+  function isNotInstalledStep(key) {
+    return /^(EYECON|TRUECALLER)_NOT_INSTALLED:/.test(stepDetail(key));
+  }
+
+  function needsReplace(key) {
+    return /^(EYECON|TRUECALLER)_NOT_DEBUGGABLE:|^APK_REPLACE_REQUIRED:/.test(stepDetail(key));
+  }
+
+  function confirmReplace(key) {
+    const app = USB_APPS[key];
+    if (typeof window === 'undefined') return true;
+    return window.confirm(
+      `Replace the existing ${app.label} app on the phone? Uninstalling it clears the ${app.label} app data.`
+    );
+  }
+
+  async function installProviderApk(key, file, { replace = false } = {}) {
     const adb = usbSessionRef.current?.adb;
-    if (!file || !adb) return;
+    const app = USB_APPS[key];
+    if (!adb || !app) return;
+    if (replace && !confirmReplace(key)) return;
     setUsbBusy(true);
     setUsbInstalling(key);
-    patchUsbStep(key, { state: 'running', detail: `Pushing ${file.name} and installing it…` });
+    patchUsbStep(key, { state: 'running', detail: `Loading ${file?.name || app.apkName}…` });
     try {
-      await installApkViaUsb(adb, file);
-      patchUsbStep(key, { state: 'success', detail: 'APK installed. Reading credentials now…' });
-      await runUsbImport({ reconnect: false, eyecon: key === 'eyecon', truecaller: key === 'truecaller' });
+      const apk = file ?? (await fetchProjectApk(key));
+      if (replace) {
+        patchUsbStep(key, { state: 'running', detail: `Removing existing ${app.label} app…` });
+        await uninstallPackageViaUsb(adb, key);
+      }
+      patchUsbStep(key, { state: 'running', detail: `Pushing ${apk.name} over USB…` });
+      await installApkViaUsb(adb, apk, {
+        onProgress: ({ loaded, percent }) => {
+          const sizeLabel =
+            percent != null
+              ? `${percent}%`
+              : loaded
+                ? `${(loaded / (1024 * 1024)).toFixed(1)} MB`
+                : '';
+          patchUsbStep(key, {
+            state: 'running',
+            detail: `Pushing ${apk.name}${sizeLabel ? ` · ${sizeLabel}` : ''}…`,
+          });
+        },
+      });
+      patchUsbStep(key, { state: 'running', detail: `Installed. Opening ${app.label} on the phone…` });
+      await launchAppViaUsb(adb, key);
+      patchUsbStep(key, {
+        state: 'ready',
+        detail: `${app.label} installed and opened on the phone. ${app.setupHint}`,
+      });
+    } catch (error) {
+      patchUsbStep(key, { state: 'failed', detail: describeUsbError(error) });
+    } finally {
+      setUsbInstalling(null);
+      setUsbBusy(false);
+    }
+  }
+
+  async function launchProviderApp(key) {
+    const adb = usbSessionRef.current?.adb;
+    const app = USB_APPS[key];
+    if (!adb || !app) return;
+    setUsbBusy(true);
+    setUsbInstalling(key);
+    patchUsbStep(key, { state: 'running', detail: `Opening ${app.label} on the phone…` });
+    try {
+      await launchAppViaUsb(adb, key);
+      patchUsbStep(key, {
+        state: 'ready',
+        detail: `${app.label} opened on the phone. ${app.setupHint}`,
+      });
     } catch (error) {
       patchUsbStep(key, { state: 'failed', detail: describeUsbError(error) });
     } finally {
@@ -859,17 +928,12 @@ export default function Home() {
           <DialogHeader className="dialog-header">
             <DialogTitle className="dialog-title">Provider settings</DialogTitle>
             <DialogDescription className="dialog-description">
-              Paste your own credentials, choose sources, then save. Nothing is sent to a server.
+              Paste credentials, choose sources, then save.
             </DialogDescription>
           </DialogHeader>
 
           {draft && (
             <div className="max-h-[68vh] overflow-y-auto px-5 py-4">
-              <div className="mb-4 border-l-2 border-brand-blue bg-muted px-3 py-2.5 text-[12px] leading-5 text-muted-foreground">
-                <strong className="text-foreground">First time here?</strong> Paste a value below,
-                keep that provider enabled, then save. The browser remembers it.
-              </div>
-
               <div className="flex flex-col gap-4">
                 {PROVIDERS.map((provider) => {
                   const enabled = draft.providers.includes(provider.id);
@@ -950,46 +1014,15 @@ export default function Home() {
                   </summary>
                   <div className="border-t border-border p-4">
                     <p className="mb-3 text-[12px] leading-5 text-muted-foreground">
-                      Stock phones do not expose these values. Everything here works only with your own
-                      debuggable or rooted setup. Nothing is saved until you click <strong className="text-foreground">Save settings</strong>.
+                      Debuggable or rooted phone only.{' '}
+                      <a href="/help" className="text-brand-blue underline underline-offset-2">
+                        Setup guide
+                      </a>
                     </p>
-                    <a href="/help" className="btn btn-secondary btn-compact mb-4">
-                      Open full USB setup guide
-                    </a>
-
-                    <h4 className="field-label">Import via USB (experimental)</h4>
-                    <ol className="mb-3 flex list-decimal flex-col gap-1.5 pl-5 text-[12px] leading-5 text-muted-foreground">
-                      <li>
-                        Install{' '}
-                        <a
-                          href="https://developer.android.com/tools/releases/platform-tools"
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-brand-blue underline underline-offset-2"
-                        >
-                          Android SDK Platform Tools (ADB)
-                        </a>
-                        . On Windows, if WebUSB cannot claim the ADB interface, install a WinUSB driver
-                        with{' '}
-                        <a
-                          href="https://zadig.akeo.ie/"
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-brand-blue underline underline-offset-2"
-                        >
-                          Zadig
-                        </a>{' '}
-                        and retry.
-                      </li>
-                      <li>On the phone, enable Developer options and USB debugging.</li>
-                      <li>Connect by USB, unlock the phone, and accept the “Allow USB debugging?” prompt.</li>
-                      <li>Keep this dialog open while importing, then review the fields and click Save settings.</li>
-                    </ol>
 
                     {!isWebUsbAvailable() && (
                       <p className="mb-3 border-l-2 border-error-ink bg-error-container px-3 py-2 text-[12px] leading-5 text-error-ink">
-                        WebUSB is unavailable here. Use Chrome or Edge over HTTPS or localhost, or use the
-                        local Python helper below.
+                        WebUSB unavailable. Use Chrome or Edge over HTTPS or localhost.
                       </p>
                     )}
 
@@ -1031,6 +1064,11 @@ export default function Home() {
                     <ul className="mt-4 flex flex-col gap-2 border-t border-border pt-3">
                       {USB_STEP_ROWS.map(([key, label]) => {
                         const step = usbImport.steps[key];
+                        const app = USB_APPS[key];
+                        const connected = Boolean(usbSessionRef.current);
+                        const notInstalled = isNotInstalledStep(key);
+                        const replaceNeeded = needsReplace(key);
+                        const working = usbInstalling === key;
                         return (
                           <li key={key} className="flex flex-col gap-0.5 text-[12px] leading-5">
                             <span className="flex items-center gap-2">
@@ -1038,24 +1076,65 @@ export default function Home() {
                               <span className="font-semibold text-foreground">{label}</span>
                             </span>
                             {step.detail && <span className="pl-[62px] text-muted-foreground">{step.detail}</span>}
-                            {isNotInstalledStep(key) && (
+                            {connected && app && (
                               <span className="mt-1 flex flex-wrap items-center gap-2 pl-[62px]">
-                                <a
-                                  href={INSTALL_LINKS[key]}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="btn btn-secondary btn-compact"
-                                >
-                                  Open install page
-                                </a>
+                                {notInstalled && (
+                                  <a
+                                    href={INSTALL_LINKS[key]}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="btn btn-secondary btn-compact"
+                                  >
+                                    Open install page
+                                  </a>
+                                )}
                                 <button
                                   type="button"
-                                  disabled={usbBusy || !usbSessionRef.current}
+                                  disabled={usbBusy || !connected}
+                                  onClick={() => installProviderApk(key, null, { replace: replaceNeeded })}
+                                  className="btn btn-primary btn-compact"
+                                  title={`Fetch ${app.apkPath} and install it over USB`}
+                                >
+                                  {working
+                                    ? 'Installing…'
+                                    : replaceNeeded
+                                      ? 'Uninstall & install project APK'
+                                      : 'Install project APK'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={usbBusy || !connected}
                                   onClick={() => apkInputRefs.current[key]?.click()}
                                   className="btn btn-secondary btn-compact"
                                 >
-                                  {usbInstalling === key ? 'Installing…' : 'Install APK via WebUSB'}
+                                  Choose APK…
                                 </button>
+                                {!notInstalled && !replaceNeeded && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      disabled={usbBusy || !connected}
+                                      onClick={() => launchProviderApp(key)}
+                                      className="btn btn-secondary btn-compact"
+                                    >
+                                      Open app
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={usbBusy || !connected}
+                                      onClick={() =>
+                                        runUsbImport({
+                                          reconnect: false,
+                                          eyecon: key === 'eyecon',
+                                          truecaller: key === 'truecaller',
+                                        })
+                                      }
+                                      className="btn btn-secondary btn-compact"
+                                    >
+                                      Pull {app.secretLabel}
+                                    </button>
+                                  </>
+                                )}
                                 <input
                                   ref={(node) => {
                                     apkInputRefs.current[key] = node;
@@ -1066,12 +1145,9 @@ export default function Home() {
                                   onChange={(event) => {
                                     const file = event.target.files?.[0];
                                     event.target.value = '';
-                                    void installProviderApk(key, file);
+                                    void installProviderApk(key, file, { replace: replaceNeeded });
                                   }}
                                 />
-                                <span className="text-[10px] text-muted-foreground">
-                                  Use an APK you trust.
-                                </span>
                               </span>
                             )}
                           </li>
@@ -1079,27 +1155,13 @@ export default function Home() {
                       })}
                     </ul>
 
-                    <div className="mt-4 border-t border-border pt-3">
-                      <h4 className="field-label">Reliable fallback · local helper</h4>
-                      <p className="text-[12px] leading-5 text-muted-foreground">
-                        After registration, the Eyecon CID is stored in the app&apos;s private database.
-                        Run the helper, then paste the CID below. TrueCaller has no supported stock-phone
-                        export; the installationId expires roughly every 72 hours, so skip it if you cannot
-                        supply it yourself.
-                      </p>
-                      <a
-                        href="/import_credentials.py"
-                        download
-                        className="btn btn-secondary btn-compact mt-3"
-                      >
-                        Download local helper (.py)
-                      </a>
-                      <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
-                        Needs Android SDK Platform Tools (<code>adb</code>), USB debugging, and the phone
-                        unlocked for the RSA prompt. Run:{' '}
-                        <code className="text-foreground">python import_credentials.py --serial &lt;serial&gt;</code>
-                      </p>
-                    </div>
+                    <a
+                      href="/import_credentials.py"
+                      download
+                      className="btn btn-secondary btn-compact mt-4"
+                    >
+                      Local helper (.py)
+                    </a>
                   </div>
                 </details>
 
@@ -1122,8 +1184,8 @@ export default function Home() {
                     />
                     <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
                       Blank uses the built-in relay. Tokens: <code>{'{url}'}</code>,{' '}
-                      <code>{'{rawUrl}'}</code>, <code>{'{headers}'}</code>. A third-party proxy
-                      sees your credentials and numbers.
+                      <code>{'{rawUrl}'}</code>, <code>{'{headers}'}</code>. A third-party proxy sees
+                      your credentials.
                     </p>
                   </div>
                 </details>
