@@ -744,3 +744,26 @@ Rebuilt and redeployed the static export with the help route:
 **https://76d05f10.callerid-lookup.pages.dev** (alias
 **https://callerid-lookup.pages.dev/help**). Live fetch confirmed the full guide, the
 verification table, and the helper link are present.
+
+### Local helper fix and WebUSB verification (2026-11-26, local only)
+The user ran the downloaded helper and got `EYECON_DB_NOT_FOUND` even though
+`run-as com.eyecon.global ls -la databases` showed `contactdb`. Root cause: `adb shell run-as ...
+ls databases/contactdb*` did not expand the wildcard. Fixed both
+`app/public/import_credentials.py` and `app/src/lib/webadb-import.js` to check exact
+`databases/contactdb` and `databases/contactdb-wal` paths. Re-ran the helper against the attached
+phone with output redacted: CID length 36 and SHA-256 prefix `3ac2444c4d5a`, matching the saved
+`contactdb_live.db`. TrueCaller correctly reported `TRUECALLER_NOT_INSTALLED`.
+
+The user then hit `USB_DRIVER_BUSY` in a real browser. The host `adb` server started by our earlier
+checks was holding the interface; `adb kill-server` cleared it and WebUSB connected successfully.
+No driver change was needed in that case. Documented the `adb kill-server` step and the remaining
+Zadig fallback in `/help` and `app/README.md`.
+
+Added browser-only install affordances for `*_NOT_INSTALLED` rows: **Open install page** (store or
+search) and **Install APK via WebUSB**. The latter chooses a local APK, pushes it to
+`/data/local/tmp` with `AdbSync.write`, runs `pm install -r`, removes the temp file, and retries
+that provider. Synthetic ADB-object test verified the push/install/cleanup call order and output
+without touching the device. Widened the Settings dialog from 560px to 720px and raised its scroll
+area to `68vh`; local browser check measured 720px with no console errors or horizontal overflow.
+
+These changes are local only: not deployed and not committed yet.

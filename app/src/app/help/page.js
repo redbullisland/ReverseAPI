@@ -58,11 +58,25 @@ const steps = [
     ),
   },
   {
+    title: 'If a provider is not installed',
+    body: (
+      <>
+        A failed <code>EYECON_NOT_INSTALLED</code> or <code>TRUECALLER_NOT_INSTALLED</code> row shows{' '}
+        <strong>Open install page</strong> and <strong>Install APK via WebUSB</strong>. The first opens
+        the store/search page. The second lets you choose your own APK, pushes it over the connected
+        ADB session, runs <code>pm install -r</code>, and retries that provider automatically. Only
+        install APKs you trust.
+      </>
+    ),
+  },
+  {
     title: 'If the picker does not appear',
     body: (
       <>
-        On Windows, Google&rsquo;s ADB driver usually owns the ADB USB interface, so WebUSB cannot
-        claim it. Close other ADB tools, then install a WinUSB driver for the ADB interface with{' '}
+        If you see <code>USB_DRIVER_BUSY</code>, close Android Studio and other ADB tools, then run{' '}
+        <code>adb kill-server</code> once and click <strong>Retry connection</strong>. Do not run{' '}
+        <code>adb devices</code> or the local helper until WebUSB is connected — they restart the ADB
+        server. If it is still busy, install a WinUSB driver for the ADB interface with{' '}
         <a
           className="text-brand-blue underline underline-offset-2"
           href="https://zadig.akeo.ie/"
@@ -87,9 +101,19 @@ const findings = [
     'Automated click produced NO_USB_DEVICE; the native picker did not appear. Use a real Chrome/Edge window.',
   ],
   [
-    'Windows ADB driver conflict',
-    'EXPECTED',
-    'Google ADB normally claims the interface; WinUSB/Zadig is needed before WebUSB can claim it.',
+    'Host ADB server conflict',
+    'RESOLVED',
+    'Stopping the host adb.exe with adb kill-server cleared USB_DRIVER_BUSY; WebUSB then connected in a real browser.',
+  ],
+  [
+    'Windows driver-level conflict',
+    'IF STILL BUSY',
+    'If USB_DRIVER_BUSY returns after adb kill-server, switch the ADB interface to WinUSB with Zadig.',
+  ],
+  [
+    'Provider install actions',
+    'WORKS',
+    'Not-installed rows show a store/search link and an APK picker that pushes/installs over WebUSB, then retries that provider.',
   ],
   [
     'Stock phone credential export',

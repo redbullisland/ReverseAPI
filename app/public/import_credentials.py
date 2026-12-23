@@ -145,25 +145,22 @@ def auth_checksum(cid):
 
 
 def eyecon_has_wal(adb, serial):
-    completed = run_adb(
-        adb,
-        device_args(serial, 'shell', 'run-as', EYECON_PACKAGE, 'ls', 'databases/contactdb*'),
-    )
-    text = combined_output(completed)
+    # ADB may use its exec path and not expand shell wildcards, so check exact paths.
+    db = run_adb(adb, device_args(serial, 'shell', 'run-as', EYECON_PACKAGE, 'ls', CONTACTDB))
+    text = combined_output(db)
     if looks_not_debuggable(text):
         raise HelperFailure(
             'EYECON_NOT_DEBUGGABLE',
             'com.eyecon.global is not debuggable. Use your own debuggable rebuild or a rooted device; registration must already be complete.',
         )
-    entries = [line.strip().replace('\\', '/') for line in decode(completed.stdout).splitlines()]
-    has_db = any(entry == 'contactdb' or entry.endswith('/contactdb') for entry in entries)
-    has_wal = any(entry.endswith('/contactdb-wal') for entry in entries)
-    if not has_db:
+    if db.returncode != 0 or not decode(db.stdout).strip():
         raise HelperFailure(
             'EYECON_DB_NOT_FOUND',
             'databases/contactdb was not readable via run-as. ' + (text.strip() or 'No such file or directory'),
         )
-    return has_wal
+
+    wal = run_adb(adb, device_args(serial, 'shell', 'run-as', EYECON_PACKAGE, 'ls', CONTACTDB_WAL))
+    return wal.returncode == 0 and bool(decode(wal.stdout).strip())
 
 
 def remote_bytes(adb, serial, package, remote_path):

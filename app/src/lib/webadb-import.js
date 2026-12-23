@@ -4,6 +4,8 @@
 
 const EYECON_PACKAGE = 'com.eyecon.global';
 const TRUECALLER_PACKAGE = 'com.truecaller';
+const CONTACTDB = 'databases/contactdb';
+const CONTACTDB_WAL = 'databases/contactdb-wal';
 
 let librariesPromise = null;
 
@@ -189,6 +191,54 @@ async function assertInstalled(adb, packageName, code, label) {
   }
 }
 
+/** Push a locally chosen APK to /data/local/tmp and run `pm install -r` over WebUSB. */
+export async function installApkViaUsb(adb, file) {
+  const name = String(file?.name || '').trim();
+  if (!/\.apk$/i.test(name)) {
+    fail('APK_INVALID', 'Choose a file ending in .apk.');
+  }
+  if (typeof file.stream !== 'function') {
+    fail('APK_INVALID', 'This browser cannot read the selected APK file.');
+  }
+
+  const safeName = name.replace(/[^A-Za-z0-9._-]/g, '_').slice(-80) || 'app.apk';
+  const remotePath = `/data/local/tmp/callerid-import-${Date.now()}-${safeName}`;
+  let sync;
+  try {
+    sync = await adb.sync();
+    await sync.write({ filename: remotePath, file: file.stream(), permission: 0o644 });
+    await sync.dispose();
+    sync = null;
+  } catch (error) {
+    if (error?.code) throw error;
+    fail('APK_PUSH_FAILED', `Could not push the APK over USB: ${String(error?.message || error)}`);
+  } finally {
+    try {
+      await sync?.dispose();
+    } catch {
+      // The socket may already be closed after a failed transfer.
+    }
+  }
+
+  try {
+    const result = await runText(adb, ['pm', 'install', '-r', remotePath]);
+    const output = `${result.stdout}\n${result.stderr}`.trim();
+    if (!/success/i.test(result.stdout) || /failure/i.test(output)) {
+      fail('APK_INSTALL_FAILED', `pm install reported: ${output || 'no output'}`);
+    }
+    return output;
+  } catch (error) {
+    if (error?.code) throw error;
+    fail('APK_INSTALL_FAILED', `pm install failed: ${String(error?.message || error)}`);
+  } finally {
+    try {
+      await runText(adb, ['rm', '-f', remotePath]);
+    } catch {
+      // Best-effort cleanup only; an install already succeeded or failed.
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Tiny SQLite reader for Android's shared_preference_v2 table.
 // Reads the file bytes already pulled over ADB; never scans raw bytes for a CID.
@@ -351,21 +401,26 @@ function sqliteClientId(bytes) {
 export async function readEyeconViaUsb(adb) {
   await assertInstalled(adb, EYECON_PACKAGE, 'EYECON_NOT_INSTALLED', 'Eyecon');
 
-  const listing = await runText(adb, ['run-as', EYECON_PACKAGE, 'ls', 'databases/contactdb*']);
-  const combined = `${listing.stdout}\n${listing.stderr}`;
+  // ADB may use its exec path and not expand shell wildcards, so check exact paths.
+  const db = await runText(adb, ['run-as', EYECON_PACKAGE, 'ls', CONTACTDB]);
+  const combined = `${db.stdout}\n${db.stderr}`;
   if (looksNotDebuggable(combined)) {
     fail(
       'EYECON_NOT_DEBUGGABLE',
       'Eyecon is not debuggable on this stock phone. Use your own debuggable build or the local Python helper; registration must already be complete.',
     );
   }
-  const entries = combined.split('\n').map((line) => line.trim()).filter(Boolean);
-  if (!entries.some((entry) => /(^|\/)contactdb$/.test(entry))) {
-    fail('EYECON_DB_NOT_FOUND', 'databases/contactdb was not readable via run-as. Finish registration and retry.');
+  if (db.exitCode !== 0 || !db.stdout) {
+    fail(
+      'EYECON_DB_NOT_FOUND',
+      `databases/contactdb was not readable via run-as. ${combined.trim() || 'No such file or directory'}`,
+    );
   }
-  if (entries.some((entry) => /(^|\/)contactdb-wal$/.test(entry))) {
-    const wal = await runBytes(adb, ['run-as', EYECON_PACKAGE, 'cat', 'databases/contactdb-wal']);
-    if (wal.length > 32) {
+
+  const wal = await runText(adb, ['run-as', EYECON_PACKAGE, 'ls', CONTACTDB_WAL]);
+  if (wal.exitCode === 0 && wal.stdout) {
+    const walBytes = await runBytes(adb, ['run-as', EYECON_PACKAGE, 'cat', CONTACTDB_WAL]);
+    if (walBytes.length > 32) {
       fail(
         'EYECON_DB_LOCKED',
         'The database has an active write-ahead log. Close the Eyecon app completely, then retry.',
@@ -373,7 +428,7 @@ export async function readEyeconViaUsb(adb) {
     }
   }
 
-  const bytes = await runBytes(adb, ['run-as', EYECON_PACKAGE, 'cat', 'databases/contactdb']);
+  const bytes = await runBytes(adb, ['run-as', EYECON_PACKAGE, 'cat', CONTACTDB]);
   if (!bytes.length) fail('EYECON_DB_NOT_FOUND', 'databases/contactdb was empty via run-as.');
   const cid = sqliteClientId(bytes);
   return { cid, checksum: computeCidChecksum(cid) };

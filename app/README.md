@@ -82,18 +82,24 @@ them and click **Save settings** yourself.
 **WebUSB (experimental)** — Chrome/Edge on HTTPS or localhost:
 
 1. Install [Android SDK Platform Tools (ADB)](https://developer.android.com/tools/releases/platform-tools).
-   On Windows, if WebUSB cannot claim the ADB interface, install a WinUSB driver with
-   [Zadig](https://zadig.akeo.ie/) and retry. Google ADB holding the interface also blocks WebUSB.
+   Close Android Studio and other ADB tools before connecting. If you see `USB_DRIVER_BUSY`, run
+   `adb kill-server` once, then retry — do not run `adb devices` or the helper until WebUSB is
+   connected, because they restart the ADB server. If it is still busy, install a WinUSB driver with
+   [Zadig](https://zadig.akeo.ie/).
 2. On the phone, enable **Developer options** and **USB debugging**.
 3. Connect by USB, unlock the phone, and accept **Allow USB debugging?**
 4. Keep the dialog open and click **Connect & read**. Per-step **pending / running / success /
    failed** statuses show what happened; **Retry connection**, **Retry Eyecon** and
    **Retry TrueCaller** repeat only the failed step.
+5. A `*_NOT_INSTALLED` row offers **Open install page** and **Install APK via WebUSB**. The latter
+   pushes a locally chosen APK to `/data/local/tmp`, runs `pm install -r`, cleans up, and retries
+   that provider. Only install APKs you trust.
 
 A full guided page is available at **`/help`** (linked from the header and the ADB panel). It also
 records the verification result from 2026-11-26: `adb devices` listed the connected phone as
 authorized, the embedded OpenCode browser exposed `navigator.usb`, but its native WebUSB picker did
-not appear — so a real Chrome/Edge window is required for device selection.
+not appear — so a real Chrome/Edge window is required for device selection. In a real browser,
+`adb kill-server` cleared `USB_DRIVER_BUSY` and WebUSB connected successfully.
 
 The in-app path uses `@yume-chan/adb`, `@yume-chan/adb-daemon-webusb` and
 `@yume-chan/adb-credential-web` in the browser. It stores its ADB key in that browser's IndexedDB

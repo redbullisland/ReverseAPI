@@ -222,7 +222,7 @@
 }
 .dialog-shell {
   width: calc(100% - 24px);
-  max-width: 560px;
+  max-width: 720px;
   padding: 0 !important;
   gap: 0 !important;
   border-radius: 0 !important;

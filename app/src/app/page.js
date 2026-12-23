@@ -42,6 +42,7 @@ import {
   connectUsbDevice,
   describeUsbError,
   disconnectUsbSession,
+  installApkViaUsb,
   isWebUsbAvailable,
   preloadUsbLibraries,
   readEyeconViaUsb,
@@ -50,6 +51,10 @@ import {
 
 const REQUIRED_SECRETS = { eyecon: 'cid', truecaller: 'token' };
 const SECRET_LABELS = { eyecon: 'Client ID', truecaller: 'installationId' };
+const INSTALL_LINKS = {
+  eyecon: 'https://play.google.com/store/search?q=eyecon&c=apps',
+  truecaller: 'https://play.google.com/store/apps/details?id=com.truecaller',
+};
 const USB_STEP_ROWS = [
   ['device', 'USB connection'],
   ['eyecon', 'Eyecon CID'],
@@ -296,8 +301,10 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [usbImport, setUsbImport] = useState(initialUsbState);
   const [usbBusy, setUsbBusy] = useState(false);
+  const [usbInstalling, setUsbInstalling] = useState(null);
   const csvInputRef = useRef(null);
   const usbSessionRef = useRef(null);
+  const apkInputRefs = useRef({});
 
   useEffect(() => {
     setSettings(loadSettings());
@@ -460,6 +467,28 @@ export default function Home() {
       if (eyecon) await usbEyeconStep();
       if (truecaller) await usbTrueCallerStep();
     } finally {
+      setUsbBusy(false);
+    }
+  }
+
+  function isNotInstalledStep(key) {
+    return /^(EYECON|TRUECALLER)_NOT_INSTALLED:/.test(usbImport.steps[key]?.detail ?? '');
+  }
+
+  async function installProviderApk(key, file) {
+    const adb = usbSessionRef.current?.adb;
+    if (!file || !adb) return;
+    setUsbBusy(true);
+    setUsbInstalling(key);
+    patchUsbStep(key, { state: 'running', detail: `Pushing ${file.name} and installing it…` });
+    try {
+      await installApkViaUsb(adb, file);
+      patchUsbStep(key, { state: 'success', detail: 'APK installed. Reading credentials now…' });
+      await runUsbImport({ reconnect: false, eyecon: key === 'eyecon', truecaller: key === 'truecaller' });
+    } catch (error) {
+      patchUsbStep(key, { state: 'failed', detail: describeUsbError(error) });
+    } finally {
+      setUsbInstalling(null);
       setUsbBusy(false);
     }
   }
@@ -835,7 +864,7 @@ export default function Home() {
           </DialogHeader>
 
           {draft && (
-            <div className="max-h-[60vh] overflow-y-auto px-5 py-4">
+            <div className="max-h-[68vh] overflow-y-auto px-5 py-4">
               <div className="mb-4 border-l-2 border-brand-blue bg-muted px-3 py-2.5 text-[12px] leading-5 text-muted-foreground">
                 <strong className="text-foreground">First time here?</strong> Paste a value below,
                 keep that provider enabled, then save. The browser remembers it.
@@ -1009,6 +1038,42 @@ export default function Home() {
                               <span className="font-semibold text-foreground">{label}</span>
                             </span>
                             {step.detail && <span className="pl-[62px] text-muted-foreground">{step.detail}</span>}
+                            {isNotInstalledStep(key) && (
+                              <span className="mt-1 flex flex-wrap items-center gap-2 pl-[62px]">
+                                <a
+                                  href={INSTALL_LINKS[key]}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="btn btn-secondary btn-compact"
+                                >
+                                  Open install page
+                                </a>
+                                <button
+                                  type="button"
+                                  disabled={usbBusy || !usbSessionRef.current}
+                                  onClick={() => apkInputRefs.current[key]?.click()}
+                                  className="btn btn-secondary btn-compact"
+                                >
+                                  {usbInstalling === key ? 'Installing…' : 'Install APK via WebUSB'}
+                                </button>
+                                <input
+                                  ref={(node) => {
+                                    apkInputRefs.current[key] = node;
+                                  }}
+                                  type="file"
+                                  accept=".apk,application/vnd.android.package-archive"
+                                  className="hidden"
+                                  onChange={(event) => {
+                                    const file = event.target.files?.[0];
+                                    event.target.value = '';
+                                    void installProviderApk(key, file);
+                                  }}
+                                />
+                                <span className="text-[10px] text-muted-foreground">
+                                  Use an APK you trust.
+                                </span>
+                              </span>
+                            )}
                           </li>
                         );
                       })}
