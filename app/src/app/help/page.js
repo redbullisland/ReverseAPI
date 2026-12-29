@@ -1,5 +1,3 @@
-import Link from 'next/link';
-
 export const metadata = {
   title: 'Android Credential Help · Caller ID Lookup',
 };
@@ -42,7 +40,7 @@ const steps = [
         Plug the phone in with USB and unlock its screen. Accept the{' '}
         <strong>&ldquo;Allow USB debugging?&rdquo;</strong> RSA prompt. This is the point where the
         device should be connected — after Platform Tools and USB debugging are ready, and with the
-        web app Settings panel already open.
+        /dev Settings page open.
       </>
     ),
   },
@@ -50,12 +48,11 @@ const steps = [
     title: 'Run the browser import',
     body: (
       <>
-        On <strong>/dev</strong> (Settings opens automatically), expand <strong>Get credentials from Android (ADB)</strong>{' '}
-        and click <strong>Connect &amp; read</strong>. If this browser profile already granted WebUSB
+        Open <strong>/dev</strong>, find <strong>Get credentials from Android (ADB)</strong>{' '}
+        (expanded on that page), and click <strong>Connect &amp; read</strong>. If this browser profile already granted WebUSB
         access to the phone, the app reuses it without showing a picker; otherwise select your phone
         once in the Chrome/Edge picker. The app shows pending/running/success/failed for USB
-        connection, Eyecon CID, and TrueCaller installationId. Values are only copied into the draft
-        fields; click <strong>Save settings</strong> when you have reviewed them.
+        connection, Eyecon CID, and TrueCaller installationId. Values are only filled into the fields in memory; review them and click <strong>Send key to server</strong> on the provider to save them to the server key pool.
       </>
     ),
   },
@@ -163,9 +160,6 @@ export default function HelpPage() {
               Caller ID Lookup · Help
             </span>
           </div>
-          <Link href="/dev" className="btn btn-secondary btn-compact">
-            Back to settings
-          </Link>
         </div>
       </header>
 
@@ -176,7 +170,7 @@ export default function HelpPage() {
             Get your keys from the device
           </h1>
           <p className="max-w-3xl text-[14px] leading-6 text-muted-foreground">
-            This internal page is only used to obtain provider keys. Go to <a href="/dev" className="text-brand-blue underline underline-offset-2">/dev</a> (which opens Settings automatically), pull keys via WebUSB and click <strong>Send key to server</strong> to save them to the server key pool. You can also paste them manually or use the
+            This internal page is only used to obtain provider keys. Open <strong>/dev</strong>, pull keys via WebUSB and click <strong>Send key to server</strong> to save them to the server key pool. You can also paste them manually or use the
             experimental browser USB import, or use the local helper. A stock, non-rooted,
             non-debuggable phone cannot export either value — the helper only works with a device you
             own that is already debuggable or rooted.
@@ -192,7 +186,7 @@ export default function HelpPage() {
           <div className="p-5">
             <p className="border-l-2 border-brand-blue bg-muted px-3 py-2.5 text-[13px] leading-5 text-foreground">
               Connect the phone <strong>after</strong> Platform Tools are installed, USB debugging is
-              enabled, and you have this page or the Settings panel open in a real Chrome/Edge window.
+              enabled, and you have <strong>/dev</strong> open in a real Chrome/Edge window.
               Keep the screen unlocked and accept the RSA prompt when it appears.
             </p>
           </div>

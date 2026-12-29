@@ -7,13 +7,13 @@ and calls Eyecon/TrueCaller with **server-held keys** from KV — keys never ent
 
 - **Public page `/`**: numbers, sources, mode, results only. No Help button, no Settings button,
   no secret fields, and it never writes to `localStorage` (so it cannot clobber `/dev` settings).
-- **Internal `/dev` page**: opens the **Settings dialog automatically** (no header Help/Settings/
-  Public app buttons). Contains paste keys / WebUSB ADB import, relay settings, **Server key pool
-  (admin)** fields (`Worker base URL`, `ADMIN_TOKEN` in memory only, key label / device metadata),
-  and a **Send key to server** button per provider to push keys to the server key pool.
-- **`/help` page**: credential-help guide (links back to `/dev`). Neither `/dev` nor `/help` is linked from `/`.
-- When `NEXT_PUBLIC_LOOKUP_API` is unset, `/dev` falls back to direct lookups using the key
-  pasted/entered in Settings (held in memory only for that session).
+- **Internal `/dev` page**: a simple inline **Settings page** (no modal dialog, no lookup UI, no header
+  buttons). Contains **Server key pool (admin)** fields (`Worker base URL`, `ADMIN_TOKEN` in memory
+  only, key label / device metadata), paste-key inputs with a **Send key to server** button per
+  provider, WebUSB ADB import, and relay settings. Neither `/dev` nor `/help` is linked from `/`.
+- **`/help` page**: a simple standalone credential-help guide (no navigation buttons).
+- When `NEXT_PUBLIC_LOOKUP_API` is unset, `/` falls back to direct browser lookups using keys
+  held in memory for that session; `/dev` is still used to push keys to the server key pool.
 
 ## Deployment — Cloudflare Pages (current)
 
@@ -59,7 +59,7 @@ The UI is built with **shadcn/ui** (Tailwind v4 + Radix) and a square-cornered, 
 based on the Stitch design refs in `caller_id_lookup_design.zip`.
 
 1. On the public page `/`, no credentials are needed — lookups use the server's key pool via
-   `NEXT_PUBLIC_LOOKUP_API`. On `/dev`, the credential/ADB Settings dialog opens automatically.
+   `NEXT_PUBLIC_LOOKUP_API`. `/dev` is the credential/ADB Settings page.
 2. In **Sources**, keep one or more providers enabled — **Eyecon**, **TrueCaller**, or both
    (both live-verified end-to-end). Active sources show a checkmark.
 3. Pick a country code (Bangladesh `+880` is the default) and type a number in **Phone numbers**,
@@ -143,7 +143,7 @@ onboarding wizard had opened, so the pull copied it to the draft with a local ex
 sign-in plus one search are still required before a lookup is expected to work. Temp Playwright
 scripts were kept outside the repo in the opencode temp folder.
 
-A full guided page is available at **`/help`** (linked from the header and the ADB panel). It also
+A full guided page is available at **`/help`** (linked from the ADB panel on `/dev`). It also
 records the verification result from 2026-11-26: `adb devices` listed the connected phone as
 authorized, the embedded OpenCode browser exposed `navigator.usb`, but its native WebUSB picker did
 not appear — so a real Chrome/Edge window is required for device selection. In a real browser,
