@@ -58,17 +58,9 @@ export function loadSettings() {
     const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || 'null');
     if (!saved || typeof saved !== 'object') return DEFAULT_SETTINGS;
 
+    // Secrets are NEVER read from or written to localStorage. They are held in
+    // page memory only (or pushed to the server key pool via /dev).
     const secrets = { ...DEFAULT_SECRETS };
-    for (const provider of PROVIDERS) {
-      // Ignore empty saved values so a stale localStorage entry cannot erase an
-      // env-provided default (NEXT_PUBLIC_* is a dev convenience only).
-      const savedSecrets = Object.fromEntries(
-        Object.entries(saved.secrets?.[provider.id] ?? {}).filter(([, value]) =>
-          String(value ?? '').trim()
-        )
-      );
-      secrets[provider.id] = { ...DEFAULT_SECRETS[provider.id], ...savedSecrets };
-    }
     const merged = { ...DEFAULT_SETTINGS, ...saved, secrets };
 
     // Migrate the old single-provider settings shape.
@@ -95,7 +87,9 @@ export function loadSettings() {
 export function saveSettings(settings) {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    // Persist UI preferences only — strip provider secrets so they never touch disk.
+    const { secrets, ...prefs } = settings ?? {};
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
   } catch {
     // Storage can be disabled (private mode / quota); the app still works.
   }

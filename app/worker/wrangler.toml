@@ -1,0 +1,23 @@
+name = "callerid-relay"
+main = "../relay-worker.js"
+compatibility_date = "2024-12-01"
+
+# Bindings (create resources, then fill IDs):
+# wrangler d1 create callerid-cache
+# wrangler kv namespace create KEYS_KV
+# wrangler secret put ADMIN_TOKEN
+# (optional) wrangler secret put ENCRYPTION_KEY   # base64-encoded 32-byte key
+
+[vars]
+ALLOWED_ORIGINS = "https://callerid-lookup.pages.dev,http://localhost:3000,http://127.0.0.1:3000"
+EYECON_CACHE_TTL_MS = "604800000"   # 7 days
+TRUECALLER_CACHE_TTL_MS = "86400000" # 24 hours
+
+[[d1_databases]]
+binding = "DB"
+database_name = "callerid-cache"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+[[kv_namespaces]]
+binding = "KEYS_KV"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"

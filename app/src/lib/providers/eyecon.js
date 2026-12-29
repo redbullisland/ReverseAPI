@@ -1,5 +1,6 @@
 // Eyecon name / spam lookup. Runs entirely in the browser.
 import { buildProxyRequest, fetchText } from './http';
+import { isManagedMode, managedLookup } from '../lookup-api';
 
 export const id = 'eyecon';
 export const name = 'Eyecon';
@@ -134,6 +135,10 @@ export async function lookup({
   source = DEFAULT_SOURCE,
   proxyTemplate = '',
 }) {
+  if (isManagedMode()) {
+    return managedLookup('eyecon', { number, dialCode, mode });
+  }
+
   const cleanCid = String(cid ?? '').trim();
   if (!cleanCid) throw new Error('Paste your Eyecon client ID (e-auth / CID) in settings first.');
   if (!['callerid', 'search'].includes(mode)) throw new Error('Invalid lookup mode.');

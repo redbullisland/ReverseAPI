@@ -1,22 +1,35 @@
 # Caller ID Lookup (client-only Next.js)
 
 Browser-only caller-ID / spam lookup UI for Eyecon and TrueCaller.
-There are **no Next.js API routes**: every lookup is a `fetch()` made directly from the user's
-browser. Secrets are pasted in the UI and saved in that browser's `localStorage`.
+There are **no Next.js API routes**. In **managed mode** (default when `NEXT_PUBLIC_LOOKUP_API`
+is set), lookups go to the Cloudflare Worker (`relay-worker.js`), which checks a **D1 cache first**
+and calls Eyecon/TrueCaller with **server-held keys** from KV — keys never enter the browser.
+
+- **Public page `/`**: numbers, sources, mode, results only. No Help button, no Settings button,
+  no secret fields, and it never writes to `localStorage` (so it cannot clobber `/dev` settings).
+- **Internal `/dev` page**: opens the **Settings dialog automatically** (no header Help/Settings/
+  Public app buttons). Contains paste keys / WebUSB ADB import, relay settings, **Server key pool
+  (admin)** fields (`Worker base URL`, `ADMIN_TOKEN` in memory only, key label / device metadata),
+  and a **Send key to server** button per provider to push keys to the server key pool.
+- **`/help` page**: credential-help guide (links back to `/dev`). Neither `/dev` nor `/help` is linked from `/`.
+- When `NEXT_PUBLIC_LOOKUP_API` is unset, `/dev` falls back to direct lookups using the key
+  pasted/entered in Settings (held in memory only for that session).
 
 ## Deployment — Cloudflare Pages (current)
 
 Live: **https://callerid-lookup.pages.dev**
 
 The site is a **static export**: no Next.js server runtime, no API routes, and no credentials in
-the bundle. Cloudflare Pages serves `out/` as plain files; the Cloudflare Worker supplies CORS.
+the bundle. Cloudflare Pages serves `out/` as plain files; the Cloudflare Worker serves `/lookup/*`
+and holds the D1 cache + KV key pool. See [`worker/README.md`](worker/README.md) for Worker setup
+(D1, KV, `ADMIN_TOKEN`, `ENCRYPTION_KEY`).
 
-From `D:\ReverseAPI\app` in Git Bash (temporarily hide `.env.local` so no local secrets are inlined):
+From `D:\ReverseAPI\app` in Git Bash (**always hide `.env.local`** so local secrets are not inlined):
 
 ```bash
 mv .env.local .env.local.bak
 STATIC_EXPORT=1 \
-  NEXT_PUBLIC_CORS_PROXY_TEMPLATE='https://callerid-relay.everse.workers.dev/?url={url}&{headers}' \
+  NEXT_PUBLIC_LOOKUP_API='https://callerid-relay.everse.workers.dev' \
   npm run build
 mv .env.local.bak .env.local
 wrangler pages deploy out --project-name callerid-lookup --branch main
@@ -45,8 +58,8 @@ Open http://localhost:3000. Verify a production build with `npm run build`.
 The UI is built with **shadcn/ui** (Tailwind v4 + Radix) and a square-cornered, names-first design
 based on the Stitch design refs in `caller_id_lookup_design.zip`.
 
-1. If a source needs credentials, a single status strip at the top says exactly which value to add
-   and offers **Open Settings**. The **Settings** button in the header opens the same dialog.
+1. On the public page `/`, no credentials are needed — lookups use the server's key pool via
+   `NEXT_PUBLIC_LOOKUP_API`. On `/dev`, the credential/ADB Settings dialog opens automatically.
 2. In **Sources**, keep one or more providers enabled — **Eyecon**, **TrueCaller**, or both
    (both live-verified end-to-end). Active sources show a checkmark.
 3. Pick a country code (Bangladesh `+880` is the default) and type a number in **Phone numbers**,
@@ -67,10 +80,11 @@ based on the Stitch design refs in `caller_id_lookup_design.zip`.
    (`2` = caller ID) and `Accept` header are editable under **Advanced · relay / CORS proxy**.
    The country select supplies the ISO2 `countryCode` (e.g. `BD`).
 
-All settings and secrets live under the localStorage key `callerid-lookup:settings:v1`. Empty saved
-values fall back to the env defaults so a stale browser entry cannot erase a working credential.
-**No working credentials are compiled into the deployed site** — visitors paste their own once in
-Settings and that browser remembers them.
+**Provider secrets (`cid`, `installationId`) and `ADMIN_TOKEN` are never stored in `localStorage`**
+— they live in page memory only and disappear on refresh. `localStorage` only holds non-secret UI
+preferences (country code, provider selection, mode, relay URL) under `callerid-lookup:settings:v1`;
+saving settings also overwrites any legacy stored secrets by removing them. The public page `/` never
+writes `localStorage`. **No working credentials are compiled into the deployed site.**
 
 ### Importing credentials from Android
 

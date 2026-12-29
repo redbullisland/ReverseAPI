@@ -1,57 +1,12 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AlertCircle,
-  Check,
-  ChevronRight,
-  KeyRound,
-  LoaderCircle,
-  Phone,
-  Search,
-  Settings2,
-  Upload,
-} from 'lucide-react';
-import { Checkbox } from '@/components/ui/checkbox';
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from '@/components/ui/collapsible';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
+import { AlertCircle, Check, LoaderCircle, Phone, Search, Upload, X } from 'lucide-react';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PROVIDERS, getProvider, lookup } from '@/lib/providers';
-import { authChecksum } from '@/lib/providers/eyecon';
-import { COUNTRIES, loadSettings, saveSettings } from '@/lib/settings';
-import {
-  USB_APPS,
-  connectUsbDevice,
-  describeUsbError,
-  disconnectUsbSession,
-  fetchProjectApk,
-  installApkViaUsb,
-  isWebUsbAvailable,
-  launchAppViaUsb,
-  preloadUsbLibraries,
-  readEyeconViaUsb,
-  readTrueCallerViaUsb,
-  uninstallPackageViaUsb,
-} from '@/lib/webadb-import';
+import { isManagedMode } from '@/lib/lookup-api';
+import { COUNTRIES, loadSettings } from '@/lib/settings';
 
 const REQUIRED_SECRETS = { eyecon: 'cid', truecaller: 'token' };
 const SECRET_LABELS = { eyecon: 'Client ID', truecaller: 'installationId' };
@@ -59,38 +14,6 @@ const INSTALL_LINKS = {
   eyecon: 'https://play.google.com/store/search?q=eyecon&c=apps',
   truecaller: 'https://play.google.com/store/apps/details?id=com.truecaller',
 };
-const USB_STEP_ROWS = [
-  ['device', 'USB connection'],
-  ['eyecon', 'Eyecon CID'],
-  ['truecaller', 'TrueCaller installationId'],
-];
-
-function initialUsbState() {
-  return {
-    steps: {
-      device: { state: 'pending', detail: '' },
-      eyecon: { state: 'pending', detail: '' },
-      truecaller: { state: 'pending', detail: '' },
-    },
-  };
-}
-
-function usbStatusClass(state) {
-  if (state === 'success') {
-    return 'inline-flex h-5 min-w-[54px] items-center justify-center bg-success-container px-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-success';
-  }
-  if (state === 'failed') {
-    return 'inline-flex h-5 min-w-[54px] items-center justify-center bg-error-container px-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-error-ink';
-  }
-  if (state === 'running') {
-    return 'inline-flex h-5 min-w-[54px] items-center justify-center bg-accent px-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-foreground';
-  }
-  if (state === 'ready') {
-    return 'inline-flex h-5 min-w-[54px] items-center justify-center bg-[#EEF2FF] px-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-brand-blue';
-  }
-  return 'inline-flex h-5 min-w-[54px] items-center justify-center bg-muted px-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground';
-}
-
 function parseNumbers(raw) {
   return String(raw ?? '')
     .split(/[\n,;]+/)
@@ -127,6 +50,28 @@ function collectNames(results) {
   return [...byName.values()];
 }
 
+function friendlyError(providerName, message) {
+  const text = String(message ?? '').trim();
+  if (/No active .* key available/i.test(text)) {
+    return `${providerName} is temporarily unavailable.`;
+  }
+  return text.replace(/\s*Add (?:a CID|a fresh installationId) via \/admin\/keys\/\w+\.?/i, '').trim()
+    || `${providerName} lookup failed.`;
+}
+
+function formatCacheTimestamp(value) {
+  const ms = Number(value);
+  if (!ms || Number.isNaN(ms)) return '';
+  return new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(new Date(ms));
+}
+
 function readyLabel(count) {
   if (!count) return 'No numbers yet';
   return `${count} ${count === 1 ? 'number' : 'numbers'} ready`;
@@ -140,7 +85,7 @@ function SecretChip({ children }) {
   );
 }
 
-function BrandHeader({ onOpenSettings }) {
+function BrandHeader() {
   return (
     <header className="w-full border-b border-border bg-card">
       <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-4 px-6 py-4">
@@ -152,70 +97,31 @@ function BrandHeader({ onOpenSettings }) {
             Caller ID Lookup
           </span>
         </div>
-
-        <div className="flex shrink-0 items-center gap-2">
-          <a href="/help" className="btn btn-secondary btn-compact">
-            Help
-          </a>
-          <DialogTrigger asChild>
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              className="btn btn-secondary btn-compact"
-            >
-              <Settings2 className="size-4 text-muted-foreground" aria-hidden="true" />
-              Settings
-            </button>
-          </DialogTrigger>
-        </div>
       </div>
     </header>
   );
 }
 
-function StatusStrip({ missingProvider, error, onOpenSettings }) {
-  if (!missingProvider && !error) return null;
-  const isSetup = Boolean(missingProvider);
-  const isInputError = String(error).startsWith('Enter at least one');
-  const detail = isSetup
-    ? `Open Settings and paste your ${SECRET_LABELS[missingProvider.id]}. The value stays in this browser only.`
-    : isInputError
-      ? error
-      : 'One or more sources were unavailable. Full messages are in Technical details below.';
-
+function Toast({ message, onClose }) {
+  if (!message) return null;
   return (
     <div
-      role={isSetup ? 'status' : 'alert'}
-      className={`flex flex-col gap-3 border px-4 py-3 sm:flex-row sm:items-center ${
-        isSetup
-          ? 'border-[#B4C5FF] bg-[#EEF2FF] text-foreground'
-          : 'border-[#E8B4AF] bg-error-container text-error-ink'
-      }`}
+      role="status"
+      aria-live="polite"
+      className="fixed left-1/2 top-5 z-50 flex w-[calc(100%-2.5rem)] max-w-md -translate-x-1/2 items-start gap-3 border border-border bg-card px-4 py-3 shadow-lg"
     >
-      <div className="flex min-w-0 flex-1 items-start gap-3">
-        <span
-          className={`mt-0.5 flex size-7 shrink-0 items-center justify-center text-white ${
-            isSetup ? 'bg-brand-blue' : 'bg-destructive'
-          }`}
-        >
-          {isSetup ? (
-            <KeyRound className="size-4" aria-hidden="true" />
-          ) : (
-            <AlertCircle className="size-4" aria-hidden="true" />
-          )}
-        </span>
-        <div className="min-w-0">
-          <p className="text-[14px] font-semibold leading-5">
-            {isSetup ? `${missingProvider.name} setup needed` : 'Lookup could not finish'}
-          </p>
-          <p className="mt-0.5 text-[13px] leading-5 whitespace-pre-line opacity-85">{detail}</p>
-        </div>
-      </div>
-      {isSetup && (
-        <button type="button" onClick={onOpenSettings} className="btn btn-primary btn-compact self-start sm:self-auto">
-          Open Settings
-        </button>
-      )}
+      <AlertCircle className="mt-0.5 size-4 shrink-0 text-error-ink" aria-hidden="true" />
+      <p className="min-w-0 flex-1 whitespace-pre-line break-words text-[13px] leading-5 text-foreground">
+        {message}
+      </p>
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Dismiss"
+        className="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
+      >
+        <X className="size-4" aria-hidden="true" />
+      </button>
     </div>
   );
 }
@@ -223,7 +129,8 @@ function StatusStrip({ missingProvider, error, onOpenSettings }) {
 function NumberResult({ group }) {
   const names = collectNames(group.results);
   const flagged = group.results.some((result) => result.spam_level > 0);
-  const failures = group.results.map((result) => result.error).filter(Boolean);
+  const cachedResult = group.results.find((result) => result.cached || result.source === 'cache');
+  const cacheDate = cachedResult ? formatCacheTimestamp(cachedResult.fetched_at) : '';
 
   function nameClass(index) {
     if (index === 0) return 'font-heading text-[22px] font-semibold leading-7 text-foreground';
@@ -272,6 +179,9 @@ function NumberResult({ group }) {
                   {item.sources.map((source) => (
                     <SecretChip key={source}>{source}</SecretChip>
                   ))}
+                  {cachedResult && (
+                    <SecretChip>{cacheDate ? `Fetched · ${cacheDate}` : 'Fetched'}</SecretChip>
+                  )}
                 </span>
               </div>
             </li>
@@ -289,58 +199,40 @@ function NumberResult({ group }) {
         </div>
       )}
 
-      {failures.length > 0 && (
-        <footer className="border-t border-border px-5 py-2 text-[11px] text-muted-foreground">
-          {failures.length} {failures.length === 1 ? 'source' : 'sources'} unavailable · details below
-        </footer>
-      )}
     </section>
   );
 }
 
 export default function Home() {
   const [settings, setSettings] = useState(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [draft, setDraft] = useState(null);
   const [csvName, setCsvName] = useState('');
   const [results, setResults] = useState([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [usbImport, setUsbImport] = useState(initialUsbState);
-  const [usbBusy, setUsbBusy] = useState(false);
-  const [usbInstalling, setUsbInstalling] = useState(null);
   const csvInputRef = useRef(null);
-  const usbSessionRef = useRef(null);
-  const apkInputRefs = useRef({});
 
   useEffect(() => {
     setSettings(loadSettings());
   }, []);
 
   useEffect(() => {
-    if (settings) saveSettings(settings);
-  }, [settings]);
+    if (!error) return undefined;
+    const timer = setTimeout(() => setError(''), 6000);
+    return () => clearTimeout(timer);
+  }, [error]);
 
-  useEffect(() => {
-    if (settingsOpen && isWebUsbAvailable()) void preloadUsbLibraries().catch(() => {});
-  }, [settingsOpen]);
-
-  useEffect(
-    () => () => {
-      void disconnectUsbSession(usbSessionRef.current);
-    },
-    []
-  );
 
   const selectedProviders = useMemo(
     () => (settings?.providers ?? []).map(getProvider).filter((provider) => !provider.placeholder),
     [settings?.providers]
   );
 
-  const missingProvider = selectedProviders.find(
-    (provider) =>
-      !String(settings?.secrets?.[provider.id]?.[REQUIRED_SECRETS[provider.id]] ?? '').trim()
-  );
+  const managed = isManagedMode();
+  const missingProvider = managed
+    ? null
+    : selectedProviders.find(
+        (provider) => !String(settings?.secrets?.[provider.id]?.[REQUIRED_SECRETS[provider.id]] ?? '').trim()
+      );
 
   if (!settings) {
     return (
@@ -378,208 +270,6 @@ export default function Home() {
     setSettings((previous) => ({ ...previous, providers, provider: providers[0] }));
   }
 
-  function prepareDraft() {
-    setDraft(JSON.parse(JSON.stringify(settings)));
-    setError('');
-    setSettingsOpen(true);
-  }
-
-  function patchDraft(patchObject) {
-    setDraft((previous) => ({ ...previous, ...patchObject }));
-  }
-
-  function patchDraftSecret(providerId, key, value) {
-    setDraft((previous) => ({
-      ...previous,
-      secrets: {
-        ...previous.secrets,
-        [providerId]: { ...(previous.secrets[providerId] ?? {}), [key]: value },
-      },
-    }));
-  }
-
-  function patchUsbStep(key, patch) {
-    setUsbImport((previous) => ({
-      ...previous,
-      steps: { ...previous.steps, [key]: { ...previous.steps[key], ...patch } },
-    }));
-  }
-
-  async function usbConnectStep() {
-    patchUsbStep('device', { state: 'running', detail: 'Opening the USB device…' });
-    await disconnectUsbSession(usbSessionRef.current);
-    usbSessionRef.current = null;
-    try {
-      const session = await connectUsbDevice();
-      usbSessionRef.current = session;
-      patchUsbStep('device', {
-        state: 'success',
-        detail: `Connected to ${session.label}. Any values found are added to the draft only.`,
-      });
-      return true;
-    } catch (error) {
-      patchUsbStep('device', { state: 'failed', detail: describeUsbError(error) });
-      return false;
-    }
-  }
-
-  async function usbEyeconStep() {
-    const adb = usbSessionRef.current?.adb;
-    if (!adb) {
-      patchUsbStep('eyecon', { state: 'failed', detail: 'Connect a device first, then retry Eyecon.' });
-      return;
-    }
-    patchUsbStep('eyecon', { state: 'running', detail: 'Reading the Eyecon app data…' });
-    try {
-      const result = await readEyeconViaUsb(adb);
-      patchDraftSecret('eyecon', 'cid', result.cid);
-      patchUsbStep('eyecon', {
-        state: 'success',
-        detail: `CID copied to the draft · e-auth-c ${result.checksum}. Review it, then click Save settings.`,
-      });
-    } catch (error) {
-      patchUsbStep('eyecon', { state: 'failed', detail: describeUsbError(error) });
-    }
-  }
-
-  async function usbTrueCallerStep() {
-    const adb = usbSessionRef.current?.adb;
-    if (!adb) {
-      patchUsbStep('truecaller', { state: 'failed', detail: 'Connect a device first, then retry TrueCaller.' });
-      return;
-    }
-    patchUsbStep('truecaller', { state: 'running', detail: 'Checking whether the token is reachable…' });
-    try {
-      const result = await readTrueCallerViaUsb(adb);
-      patchDraftSecret('truecaller', 'token', result.installationId);
-      patchUsbStep('truecaller', {
-        state: 'success',
-        detail: `installationId copied to the draft${result.expiry ? ` · local expiry estimate ${result.expiry} (server TTL unconfirmed)` : ''}. Review it, then click Save settings.`,
-      });
-    } catch (error) {
-      patchUsbStep('truecaller', { state: 'failed', detail: describeUsbError(error) });
-    }
-  }
-
-  async function runUsbImport({ reconnect = true, eyecon = true, truecaller = true } = {}) {
-    setUsbBusy(true);
-    if (reconnect) setUsbImport(initialUsbState());
-    try {
-      if (reconnect || !usbSessionRef.current) {
-        const connected = await usbConnectStep();
-        if (!connected) return;
-      } else {
-        patchUsbStep('device', { state: 'success', detail: 'Using the connected device.' });
-      }
-      if (eyecon) await usbEyeconStep();
-      if (truecaller) await usbTrueCallerStep();
-    } finally {
-      setUsbBusy(false);
-    }
-  }
-
-  function stepDetail(key) {
-    return usbImport.steps[key]?.detail ?? '';
-  }
-
-  function isNotInstalledStep(key) {
-    return /^(EYECON|TRUECALLER)_NOT_INSTALLED:/.test(stepDetail(key));
-  }
-
-  function needsReplace(key) {
-    return /^(EYECON|TRUECALLER)_NOT_DEBUGGABLE:|^APK_REPLACE_REQUIRED:/.test(stepDetail(key));
-  }
-
-  function confirmReplace(key) {
-    const app = USB_APPS[key];
-    if (typeof window === 'undefined') return true;
-    return window.confirm(
-      `Replace the existing ${app.label} app on the phone? Uninstalling it clears the ${app.label} app data.`
-    );
-  }
-
-  async function installProviderApk(key, file, { replace = false } = {}) {
-    const adb = usbSessionRef.current?.adb;
-    const app = USB_APPS[key];
-    if (!adb || !app) return;
-    if (replace && !confirmReplace(key)) return;
-    setUsbBusy(true);
-    setUsbInstalling(key);
-    patchUsbStep(key, { state: 'running', detail: `Loading ${file?.name || app.apkName}…` });
-    try {
-      const apk = file ?? (await fetchProjectApk(key));
-      if (replace) {
-        patchUsbStep(key, { state: 'running', detail: `Removing existing ${app.label} app…` });
-        await uninstallPackageViaUsb(adb, key);
-      }
-      patchUsbStep(key, { state: 'running', detail: `Pushing ${apk.name} over USB…` });
-      await installApkViaUsb(adb, apk, {
-        onProgress: ({ loaded, percent }) => {
-          const sizeLabel =
-            percent != null
-              ? `${percent}%`
-              : loaded
-                ? `${(loaded / (1024 * 1024)).toFixed(1)} MB`
-                : '';
-          patchUsbStep(key, {
-            state: 'running',
-            detail: `Pushing ${apk.name}${sizeLabel ? ` · ${sizeLabel}` : ''}…`,
-          });
-        },
-      });
-      patchUsbStep(key, { state: 'running', detail: `Installed. Opening ${app.label} on the phone…` });
-      await launchAppViaUsb(adb, key);
-      patchUsbStep(key, {
-        state: 'ready',
-        detail: `${app.label} installed and opened on the phone. ${app.setupHint}`,
-      });
-    } catch (error) {
-      patchUsbStep(key, { state: 'failed', detail: describeUsbError(error) });
-    } finally {
-      setUsbInstalling(null);
-      setUsbBusy(false);
-    }
-  }
-
-  async function launchProviderApp(key) {
-    const adb = usbSessionRef.current?.adb;
-    const app = USB_APPS[key];
-    if (!adb || !app) return;
-    setUsbBusy(true);
-    setUsbInstalling(key);
-    patchUsbStep(key, { state: 'running', detail: `Opening ${app.label} on the phone…` });
-    try {
-      await launchAppViaUsb(adb, key);
-      patchUsbStep(key, {
-        state: 'ready',
-        detail: `${app.label} opened on the phone. ${app.setupHint}`,
-      });
-    } catch (error) {
-      patchUsbStep(key, { state: 'failed', detail: describeUsbError(error) });
-    } finally {
-      setUsbInstalling(null);
-      setUsbBusy(false);
-    }
-  }
-
-  function toggleDraftProvider(providerId, enabled) {
-    setDraft((previous) => {
-      const has = previous.providers.includes(providerId);
-      if (enabled === has) return previous;
-      if (!enabled && previous.providers.length === 1) return previous;
-      const providers = enabled
-        ? [...previous.providers, providerId]
-        : previous.providers.filter((id) => id !== providerId);
-      return { ...previous, providers, provider: providers[0] };
-    });
-  }
-
-  function saveDraft() {
-    setSettings(draft);
-    setError('');
-    setSettingsOpen(false);
-  }
-
   async function runLookups(numbers) {
     const list = numbers.map((number) => number.trim()).filter(Boolean);
     if (!list.length) {
@@ -587,7 +277,7 @@ export default function Home() {
       return;
     }
     if (missingProvider) {
-      prepareDraft();
+      setError(`Missing ${SECRET_LABELS[missingProvider.id]} for ${missingProvider.name}.`);
       return;
     }
 
@@ -614,7 +304,7 @@ export default function Home() {
           });
           group.cli = group.cli || data.cli;
           group.results.push({ providerId: provider.id, providerName: provider.name, ...data });
-          if (!data.ok && data.error) errors.push(`${provider.name}: ${data.error}`);
+          if (!data.ok) errors.push(`${provider.name}: ${friendlyError(provider.name, data.error)}`);
         } catch (err) {
           group.results.push({
             providerId: provider.id,
@@ -629,7 +319,7 @@ export default function Home() {
             url: '',
             proxied: false,
           });
-          errors.push(`${provider.name}: ${err.message}`);
+          errors.push(`${provider.name}: ${friendlyError(provider.name, err.message)}`);
         }
       }
       groups.push(group);
@@ -654,21 +344,12 @@ export default function Home() {
     event.target.value = '';
   }
 
-  const rawEntries = results.flatMap((group) =>
-    group.results.map((result) => ({ number: group.number, result }))
-  );
-
   return (
-    <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
       <div className="flex min-h-screen flex-col">
-        <BrandHeader onOpenSettings={prepareDraft} />
+        <BrandHeader />
+        <Toast message={error} onClose={() => setError('')} />
 
         <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-8 px-6 pt-6 pb-12">
-          <StatusStrip
-            missingProvider={missingProvider}
-            error={error}
-            onOpenSettings={prepareDraft}
-          />
 
           <section className="ui-panel">
             <div className="flex flex-col gap-4 border-b border-border px-6 py-5 lg:flex-row lg:items-center lg:justify-between">
@@ -677,7 +358,7 @@ export default function Home() {
                   Look up a number
                 </h1>
                 <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
-                  Names from your enabled sources. Credentials stay in this browser.
+                  Names from your enabled sources. Searches are cached server-side.
                 </p>
               </div>
 
@@ -891,323 +572,9 @@ export default function Home() {
               {results.map((group, groupIndex) => (
                 <NumberResult key={`${group.number}-${groupIndex}`} group={group} />
               ))}
-
-              <Collapsible>
-                <CollapsibleTrigger asChild>
-                  <button
-                    type="button"
-                    className="group flex w-full items-center gap-2 py-1 text-left text-[12px] text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    <ChevronRight className="size-4 transition-transform group-data-[state=open]:rotate-90" />
-                    Technical details
-                  </button>
-                </CollapsibleTrigger>
-                <CollapsibleContent className="flex flex-col gap-3 pt-3">
-                  {rawEntries.map(({ number, result }, index) => (
-                    <div key={`${number}-${index}`} className="flex flex-col gap-1.5">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                        {result.providerName} · {number}
-                      </p>
-                      <pre className="raw-block">
-                        {result.targetUrl || result.url}
-                        {'\n'}
-                        HTTP {result.status}
-                        {result.error ? `\n${result.error}` : ''}
-                        {'\n'}
-                        {result.raw || '(empty)'}
-                      </pre>
-                    </div>
-                  ))}
-                </CollapsibleContent>
-              </Collapsible>
             </section>
           )}
         </main>
 
-        <DialogContent className="dialog-shell">
-          <DialogHeader className="dialog-header">
-            <DialogTitle className="dialog-title">Provider settings</DialogTitle>
-            <DialogDescription className="dialog-description">
-              Paste credentials, choose sources, then save.
-            </DialogDescription>
-          </DialogHeader>
-
-          {draft && (
-            <div className="max-h-[68vh] overflow-y-auto px-5 py-4">
-              <div className="flex flex-col gap-4">
-                {PROVIDERS.map((provider) => {
-                  const enabled = draft.providers.includes(provider.id);
-                  const requiredKey = REQUIRED_SECRETS[provider.id];
-                  const ready = requiredKey
-                    ? String(draft.secrets?.[provider.id]?.[requiredKey] ?? '').trim()
-                    : true;
-
-                  return (
-                    <section key={provider.id} className="ui-panel">
-                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/40 px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-[15px] font-semibold text-foreground">{provider.name}</h3>
-                          <span
-                            className={`inline-flex h-5 items-center px-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] ${
-                              !enabled
-                                ? 'bg-muted text-muted-foreground'
-                                : ready
-                                  ? 'bg-success-container text-success'
-                                  : 'bg-error-container text-error-ink'
-                            }`}
-                          >
-                            {!enabled ? 'Off' : ready ? 'Ready' : 'Needs credentials'}
-                          </span>
-                        </div>
-                        <label className="flex cursor-pointer items-center gap-2 text-[12px] text-muted-foreground">
-                          <Checkbox
-                            checked={enabled}
-                            onCheckedChange={(checked) => toggleDraftProvider(provider.id, !!checked)}
-                            aria-label={`Enable ${provider.name}`}
-                            className="checkbox-square"
-                          />
-                          Enable
-                        </label>
-                      </div>
-
-                      {enabled && (
-                        <div className="flex flex-col gap-3 p-4">
-                          {provider.SECRET_FIELDS.map((field) => (
-                            <div key={field.key} className="flex flex-col">
-                              <label className="field-label" htmlFor={`secret-${provider.id}-${field.key}`}>
-                                {field.label}
-                              </label>
-                              <input
-                                id={`secret-${provider.id}-${field.key}`}
-                                type={['cid', 'token'].includes(field.key) ? 'password' : 'text'}
-                                className="control control-compact font-mono"
-                                value={draft.secrets?.[provider.id]?.[field.key] ?? ''}
-                                onChange={(event) =>
-                                  patchDraftSecret(provider.id, field.key, event.target.value)
-                                }
-                                placeholder={provider.DEFAULT_SECRETS?.[field.key] || ''}
-                                autoComplete="off"
-                                spellCheck={false}
-                              />
-                              <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
-                                {field.help}
-                              </p>
-                            </div>
-                          ))}
-                          {provider.id === 'eyecon' && (
-                            <p className="border-t border-border pt-3 text-[11px] text-muted-foreground">
-                              Computed <code>e-auth-c</code>:{' '}
-                              <code className="text-foreground">
-                                {authChecksum(draft.secrets?.eyecon?.cid)}
-                              </code>
-                            </p>
-                          )}
-                        </div>
-                      )}
-                    </section>
-                  );
-                })}
-
-                <details className="ui-panel">
-                  <summary className="cursor-pointer px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
-                    Get credentials from Android (ADB)
-                  </summary>
-                  <div className="border-t border-border p-4">
-                    <p className="mb-3 text-[12px] leading-5 text-muted-foreground">
-                      Debuggable or rooted phone only.{' '}
-                      <a href="/help" className="text-brand-blue underline underline-offset-2">
-                        Setup guide
-                      </a>
-                    </p>
-
-                    {!isWebUsbAvailable() && (
-                      <p className="mb-3 border-l-2 border-error-ink bg-error-container px-3 py-2 text-[12px] leading-5 text-error-ink">
-                        WebUSB unavailable. Use Chrome or Edge over HTTPS or localhost.
-                      </p>
-                    )}
-
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        disabled={usbBusy || !isWebUsbAvailable()}
-                        onClick={() => runUsbImport()}
-                        className="btn btn-primary btn-compact"
-                      >
-                        {usbBusy ? 'Working…' : 'Connect & read'}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={usbBusy || !isWebUsbAvailable()}
-                        onClick={() => runUsbImport({ reconnect: true, eyecon: false, truecaller: false })}
-                        className="btn btn-secondary btn-compact"
-                      >
-                        Retry connection
-                      </button>
-                      <button
-                        type="button"
-                        disabled={usbBusy || !usbSessionRef.current}
-                        onClick={() => runUsbImport({ reconnect: false, eyecon: true, truecaller: false })}
-                        className="btn btn-secondary btn-compact"
-                      >
-                        Retry Eyecon
-                      </button>
-                      <button
-                        type="button"
-                        disabled={usbBusy || !usbSessionRef.current}
-                        onClick={() => runUsbImport({ reconnect: false, eyecon: false, truecaller: true })}
-                        className="btn btn-secondary btn-compact"
-                      >
-                        Retry TrueCaller
-                      </button>
-                    </div>
-
-                    <ul className="mt-4 flex flex-col gap-2 border-t border-border pt-3">
-                      {USB_STEP_ROWS.map(([key, label]) => {
-                        const step = usbImport.steps[key];
-                        const app = USB_APPS[key];
-                        const connected = Boolean(usbSessionRef.current);
-                        const notInstalled = isNotInstalledStep(key);
-                        const replaceNeeded = needsReplace(key);
-                        const working = usbInstalling === key;
-                        return (
-                          <li key={key} className="flex flex-col gap-0.5 text-[12px] leading-5">
-                            <span className="flex items-center gap-2">
-                              <span className={usbStatusClass(step.state)}>{step.state}</span>
-                              <span className="font-semibold text-foreground">{label}</span>
-                            </span>
-                            {step.detail && <span className="pl-[62px] text-muted-foreground">{step.detail}</span>}
-                            {connected && app && (
-                              <span className="mt-1 flex flex-wrap items-center gap-2 pl-[62px]">
-                                {notInstalled && (
-                                  <a
-                                    href={INSTALL_LINKS[key]}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="btn btn-secondary btn-compact"
-                                  >
-                                    Open install page
-                                  </a>
-                                )}
-                                <button
-                                  type="button"
-                                  disabled={usbBusy || !connected}
-                                  onClick={() => installProviderApk(key, null, { replace: replaceNeeded })}
-                                  className="btn btn-primary btn-compact"
-                                  title={`Fetch ${app.apkPath} and install it over USB`}
-                                >
-                                  {working
-                                    ? 'Installing…'
-                                    : replaceNeeded
-                                      ? 'Uninstall & install project APK'
-                                      : 'Install project APK'}
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={usbBusy || !connected}
-                                  onClick={() => apkInputRefs.current[key]?.click()}
-                                  className="btn btn-secondary btn-compact"
-                                >
-                                  Choose APK…
-                                </button>
-                                {!notInstalled && !replaceNeeded && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      disabled={usbBusy || !connected}
-                                      onClick={() => launchProviderApp(key)}
-                                      className="btn btn-secondary btn-compact"
-                                    >
-                                      Open app
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={usbBusy || !connected}
-                                      onClick={() =>
-                                        runUsbImport({
-                                          reconnect: false,
-                                          eyecon: key === 'eyecon',
-                                          truecaller: key === 'truecaller',
-                                        })
-                                      }
-                                      className="btn btn-secondary btn-compact"
-                                    >
-                                      Pull {app.secretLabel}
-                                    </button>
-                                  </>
-                                )}
-                                <input
-                                  ref={(node) => {
-                                    apkInputRefs.current[key] = node;
-                                  }}
-                                  type="file"
-                                  accept=".apk,application/vnd.android.package-archive"
-                                  className="hidden"
-                                  onChange={(event) => {
-                                    const file = event.target.files?.[0];
-                                    event.target.value = '';
-                                    void installProviderApk(key, file, { replace: replaceNeeded });
-                                  }}
-                                />
-                              </span>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-
-                    <a
-                      href="/import_credentials.py"
-                      download
-                      className="btn btn-secondary btn-compact mt-4"
-                    >
-                      Local helper (.py)
-                    </a>
-                  </div>
-                </details>
-
-                <details className="ui-panel">
-                  <summary className="cursor-pointer px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
-                    Advanced · relay / CORS proxy
-                  </summary>
-                  <div className="border-t border-border p-4">
-                    <label className="field-label" htmlFor="proxy-template">
-                      Proxy URL template
-                    </label>
-                    <input
-                      id="proxy-template"
-                      className="control control-compact font-mono"
-                      value={draft.proxyTemplate ?? ''}
-                      onChange={(event) => patchDraft({ proxyTemplate: event.target.value })}
-                      placeholder="https://your-proxy.example/?url={url}&{headers}"
-                      autoComplete="off"
-                      spellCheck={false}
-                    />
-                    <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
-                      Blank uses the built-in relay. Tokens: <code>{'{url}'}</code>,{' '}
-                      <code>{'{rawUrl}'}</code>, <code>{'{headers}'}</code>. A third-party proxy sees
-                      your credentials.
-                    </p>
-                  </div>
-                </details>
-              </div>
-            </div>
-          )}
-
-          <DialogFooter className="dialog-footer">
-            <span className="mr-auto text-[11px] text-muted-foreground">Saved in this browser only</span>
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(false)}
-              className="btn btn-secondary btn-compact"
-            >
-              Cancel
-            </button>
-            <button type="button" onClick={saveDraft} disabled={!draft} className="btn btn-primary btn-compact px-4">
-              Save settings
-            </button>
-          </DialogFooter>
-        </DialogContent>
       </div>
-    </Dialog>
-  );
-}
+  );}

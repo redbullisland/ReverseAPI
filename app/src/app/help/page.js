@@ -50,7 +50,7 @@ const steps = [
     title: 'Run the browser import',
     body: (
       <>
-        In the app, open <strong>Settings → Get credentials from Android (ADB) → Import via USB</strong>{' '}
+        On <strong>/dev</strong> (Settings opens automatically), expand <strong>Get credentials from Android (ADB)</strong>{' '}
         and click <strong>Connect &amp; read</strong>. If this browser profile already granted WebUSB
         access to the phone, the app reuses it without showing a picker; otherwise select your phone
         once in the Chrome/Edge picker. The app shows pending/running/success/failed for USB
@@ -163,8 +163,8 @@ export default function HelpPage() {
               Caller ID Lookup · Help
             </span>
           </div>
-          <Link href="/" className="btn btn-secondary btn-compact">
-            Back to lookup
+          <Link href="/dev" className="btn btn-secondary btn-compact">
+            Back to settings
           </Link>
         </div>
       </header>
@@ -176,7 +176,7 @@ export default function HelpPage() {
             Get your keys from the device
           </h1>
           <p className="max-w-3xl text-[14px] leading-6 text-muted-foreground">
-            This app never holds your credentials on a server. You can paste them manually, use the
+            This internal page is only used to obtain provider keys. Go to <a href="/dev" className="text-brand-blue underline underline-offset-2">/dev</a> (which opens Settings automatically), pull keys via WebUSB and click <strong>Send key to server</strong> to save them to the server key pool. You can also paste them manually or use the
             experimental browser USB import, or use the local helper. A stock, non-rooted,
             non-debuggable phone cannot export either value — the helper only works with a device you
             own that is already debuggable or rooted.

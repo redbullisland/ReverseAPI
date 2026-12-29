@@ -4,6 +4,7 @@
 // derived statically, so it comes from .env.local or is pasted into the credentials field.
 import { buildProxyRequest, fetchText } from './http';
 import { normalizeNumber } from './eyecon';
+import { isManagedMode, managedLookup } from '../lookup-api';
 
 export const id = 'truecaller';
 export const name = 'TrueCaller';
@@ -159,6 +160,10 @@ export async function lookup(payload) {
     accept,
     proxyTemplate = '',
   } = payload;
+
+  if (isManagedMode()) {
+    return managedLookup('truecaller', { number, dialCode, countryCode, type });
+  }
 
   if (!String(token ?? '').trim()) {
     throw new Error('Paste your TrueCaller installationId (Bearer token) in settings first.');
