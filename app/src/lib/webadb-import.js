@@ -233,6 +233,21 @@ async function packageInstalled(adb, packageName) {
   return result.stdout.startsWith('package:');
 }
 
+/** Check whether a provider app is installed and whether run-as works (debug build). */
+export async function checkAppViaUsb(adb, key) {
+  const app = USB_APPS[key];
+  if (!app) fail('UNKNOWN_PROVIDER', `Unknown provider: ${key}`);
+  if (!(await packageInstalled(adb, app.packageName))) return { installed: false, debuggable: false };
+  let probe;
+  try {
+    probe = await runText(adb, ['run-as', app.packageName, 'ls', '.']);
+  } catch (error) {
+    fail('APP_CHECK_FAILED', `Could not inspect ${app.label}: ${String(error?.message || error)}`);
+  }
+  const combined = `${probe.stdout}\n${probe.stderr}`;
+  return { installed: true, debuggable: probe.exitCode === 0 && !looksNotDebuggable(combined) };
+}
+
 function withProgress(stream, total, onProgress) {
   if (!onProgress || typeof TransformStream === 'undefined') return stream;
   let loaded = 0;
@@ -295,11 +310,13 @@ export async function installApkViaUsb(adb, file, options = {}) {
   const remotePath = `/data/local/tmp/callerid-import-${Date.now()}-${safeName}`;
   let sync;
   try {
+    options.onPhase?.('pushing');
     sync = await adb.sync();
     const stream = withProgress(file.stream(), Number(file.size) || 0, options.onProgress);
     await sync.write({ filename: remotePath, file: stream, permission: 0o644 });
     await sync.dispose();
     sync = null;
+    options.onPhase?.('installing');
   } catch (error) {
     if (error?.code) throw error;
     fail('APK_PUSH_FAILED', `Could not push the APK over USB: ${String(error?.message || error)}`);
