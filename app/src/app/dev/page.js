@@ -379,33 +379,34 @@ export default function DevPage() {
             {!ready ? (
               <AccessNote onOpen={() => setAccessOpen(true)} text="Add the admin token to load and manage server keys." />
             ) : (
-              <div className="grid divide-y divide-border sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+              <div className="divide-y divide-border">
                 {PROVIDERS.map((p) => {
                   const h = health(p);
                   const data = pool[p];
                   return (
-                    <div key={p} className="min-w-0">
-                      <div className="p-5">
-                        <h3 className="kicker">{NAME[p]}</h3>
-                        <p className={`mt-1 text-[17px] font-semibold leading-6 ${h.tone}`}>{h.text}</p>
-                        {h.sub && <p className="text-[12px] text-muted-foreground">{h.sub}</p>}
-                        <Status s={status[p]} />
+                    <div key={p} className="p-5">
+                      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                        <h3 className="text-sm font-semibold text-foreground">{NAME[p]}</h3>
+                        <p className={`text-[13px] font-medium ${h.tone}`}>
+                          {h.text}{h.sub ? ` · ${h.sub}` : ''}
+                        </p>
                       </div>
+                      <Status s={status[p]} />
 
                       {!data?.keys?.length ? (
-                        <p className="border-t border-border px-5 py-4 text-[13px] text-muted-foreground">
+                        <p className="text-sm text-muted-foreground">
                           {data?.error || (data ? 'No stored keys' : 'Loading')}
                         </p>
                       ) : (
-                        <ul className="divide-y divide-border border-t border-border">
+                        <ul className="divide-y divide-border border border-border bg-card">
                           {data.keys.map((k) => {
                             const state = keyState(k);
                             const off = k.status !== 'active';
                             return (
-                              <li key={k.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5 text-[13px]">
-                                <span className="w-16 shrink-0 font-mono text-[12px]">{k.tail}</span>
-                                <span className={`w-[74px] shrink-0 py-0.5 text-center text-[11px] font-semibold uppercase tracking-[0.04em] ${BADGE[state]}`}>{state}</span>
-                                <span className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground">
+                              <li key={k.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
+                                <span className="w-20 shrink-0 font-mono">{k.tail}</span>
+                                <span className={`w-20 shrink-0 py-0.5 text-center text-xs font-semibold ${BADGE[state]}`}>{state}</span>
+                                <span className="min-w-0 flex-1 truncate text-muted-foreground">
                                   {k.note}{p === 'truecaller' && k.expiresAt ? `${k.note ? ', ' : ''}expires ${fmt(k.expiresAt)}` : ''}
                                 </span>
                                 <button type="button" disabled={Boolean(busy)} onClick={() => manageKey(p, k, off ? 'enable' : 'disable')}
