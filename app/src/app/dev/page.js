@@ -1,826 +1,418 @@
 'use client';
 
-import Link from 'next/link';
-
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { Eye, EyeOff, Phone, Usb, RefreshCw, Loader2, Check, X, Info } from 'lucide-react';
 import {
-  AlertCircle,
-  Eye,
-  EyeOff,
-  LoaderCircle,
-  Phone,
-  RefreshCw,
-} from 'lucide-react';
-import {
-  USB_APPS,
-  connectUsbDevice,
-  describeUsbError,
-  disconnectUsbSession,
-  fetchProjectApk,
-  installApkViaUsb,
-  isWebUsbAvailable,
-  launchAppViaUsb,
-  preloadUsbLibraries,
-  readEyeconViaUsb,
-  readTrueCallerViaUsb,
-  uninstallPackageViaUsb,
+  USB_APPS, isWebUsbAvailable, preloadUsbLibraries, connectUsbDevice, disconnectUsbSession,
+  readEyeconViaUsb, readTrueCallerViaUsb, fetchProjectApk, installApkViaUsb, launchAppViaUsb,
+  uninstallPackageViaUsb, describeUsbError,
 } from '@/lib/webadb-import';
 
-const INSTALL_LINKS = {
-  eyecon: 'https://play.google.com/store/search?q=eyecon&c=apps',
-  truecaller: 'https://play.google.com/store/apps/details?id=com.truecaller',
+const PROVIDERS = ['eyecon', 'truecaller'];
+const FIELD = { eyecon: 'cid', truecaller: 'installationId' };
+const NAME = { eyecon: 'Eyecon', truecaller: 'TrueCaller' };
+
+const btn = 'inline-flex h-10 items-center justify-center gap-2 rounded-none border px-4 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#004AC6] disabled:cursor-not-allowed disabled:opacity-40';
+const primary = `${btn} border-[#004AC6] bg-[#004AC6] text-white hover:bg-[#003a9c]`;
+const quiet = `${btn} border-slate-300 bg-white text-[#0B1C30] hover:bg-slate-50`;
+const input = 'h-10 w-full rounded-none border border-slate-300 bg-white px-3 font-mono text-sm text-[#0B1C30] focus:border-[#004AC6] focus:outline-none';
+
+const fmt = (ms) => new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+function keyState(k) {
+  if (k.status !== 'active') return k.status === 'dead' ? 'Dead' : 'Disabled';
+  if (k.expiresAt && k.expiresAt <= Date.now()) return 'Expired';
+  if (k.cooldownUntil && k.cooldownUntil > Date.now()) return 'Cooldown';
+  return 'Active';
+}
+
+const BADGE = {
+  Active: 'bg-green-100 text-green-800',
+  Cooldown: 'bg-amber-100 text-amber-800',
+  Expired: 'bg-red-100 text-[#93000A]',
+  Dead: 'bg-red-100 text-[#93000A]',
+  Disabled: 'bg-slate-200 text-slate-700',
 };
-const USB_STEP_ROWS = [
-  ['device', 'Phone'],
-  ['eyecon', 'Eyecon'],
-  ['truecaller', 'TrueCaller'],
-];
 
-function initialUsbState() {
-  return {
-    steps: {
-      device: { state: 'pending', detail: '' },
-      eyecon: { state: 'pending', detail: '' },
-      truecaller: { state: 'pending', detail: '' },
-    },
-  };
-}
-
-function usbStatusClass(state) {
-  if (state === 'success') {
-    return 'inline-flex h-5 min-w-[54px] items-center justify-center bg-success-container px-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-success';
-  }
-  if (state === 'failed') {
-    return 'inline-flex h-5 min-w-[54px] items-center justify-center bg-error-container px-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-error-ink';
-  }
-  if (state === 'running') {
-    return 'inline-flex h-5 min-w-[54px] items-center justify-center bg-accent px-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-foreground';
-  }
-  if (state === 'ready') {
-    return 'inline-flex h-5 min-w-[54px] items-center justify-center bg-[#EEF2FF] px-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-brand-blue';
-  }
-  return 'inline-flex h-5 min-w-[54px] items-center justify-center bg-muted px-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground';
-}
-
-function isUsable(item) {
-  const now = Date.now();
-  return (
-    item.status === 'active' &&
-    (!item.expiresAt || item.expiresAt > now) &&
-    (!item.cooldownUntil || item.cooldownUntil <= now)
-  );
-}
-
-function poolBadge(item) {
-  const now = Date.now();
-  const cls = 'inline-flex h-5 items-center px-1.5 text-[10px] font-semibold uppercase tracking-[0.06em]';
-  if (item.status === 'dead') {
-    return <span className={`${cls} bg-error-container text-error-ink`}>Dead</span>;
-  }
-  if (item.status === 'disabled') {
-    return <span className={`${cls} bg-muted text-muted-foreground`}>Off</span>;
-  }
-  if (item.expiresAt && item.expiresAt <= now) {
-    return <span className={`${cls} bg-error-container text-error-ink`}>Expired</span>;
-  }
-  if (item.cooldownUntil && item.cooldownUntil > now) {
-    return <span className={`${cls} bg-accent text-foreground`}>Cooldown</span>;
-  }
-  return <span className={`${cls} bg-success-container text-success`}>Active</span>;
-}
-
-function shortError(message) {
-  const text = String(message || 'Failed').split('\n')[0].trim();
-  return text.length > 140 ? `${text.slice(0, 140)}…` : text;
-}
-
-function SecretInput({ id, value, onChange, placeholder, inputRef }) {
+function SecretInput({ label, value, onChange, ...rest }) {
   const [show, setShow] = useState(false);
   return (
-    <div className="relative flex items-center">
-      <input
-        ref={inputRef}
-        id={id}
-        type={show ? 'text' : 'password'}
-        className="control control-compact font-mono"
-        style={{ paddingRight: '2.5rem' }}
-        value={value ?? ''}
-        onChange={onChange}
-        placeholder={placeholder}
-        autoComplete="off"
-        spellCheck={false}
-      />
-      <button
-        type="button"
-        onClick={() => setShow((s) => !s)}
-        aria-label={show ? 'Hide secret' : 'Show secret'}
-        title={show ? 'Hide' : 'Show'}
-        className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
-      >
-        {show ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+    <div className="relative min-w-0 flex-1">
+      <input {...rest} aria-label={label} placeholder={label} type={show ? 'text' : 'password'}
+        value={value} onChange={(e) => onChange(e.target.value)} autoComplete="off" spellCheck={false}
+        className={input} style={{ paddingRight: '2.5rem' }} />
+      <button type="button" onClick={() => setShow(!show)} aria-label={`${show ? 'Hide' : 'Show'} ${label}`}
+        className="absolute right-0 top-0 flex h-10 w-10 items-center justify-center text-slate-500 hover:text-[#0B1C30]">
+        {show ? <EyeOff size={16} /> : <Eye size={16} />}
       </button>
     </div>
   );
 }
 
-export default function DevSettingsPage() {
-  const [adminToken, setAdminToken] = useState(''); // memory only, never persisted
-  const [adminBase, setAdminBase] = useState(() => process.env.NEXT_PUBLIC_LOOKUP_API || '');
-  const [connState, setConnState] = useState(''); // '' | checking | ok | error
-  const [connMessage, setConnMessage] = useState('');
+function Status({ s }) {
+  if (!s) return null;
+  const Icon = { busy: Loader2, ok: Check, info: Info, error: X }[s.type];
+  const color = { busy: 'text-[#004AC6]', ok: 'text-green-700', info: 'text-slate-700', error: 'text-[#93000A]' }[s.type];
+  return (
+    <div role="status" className={`mt-3 text-sm ${color}`}>
+      <p className="flex items-start gap-2 break-words">
+        <Icon size={16} className={`mt-0.5 shrink-0 ${s.type === 'busy' ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+        <span className="min-w-0">{s.text}</span>
+      </p>
+      {s.text.includes('USB_DRIVER_BUSY') && (
+        <p className="mt-2 text-[#0B1C30]">Run <code className="bg-slate-100 px-1.5 py-0.5">taskkill /F /IM adb.exe</code>, then retry.</p>
+      )}
+      {s.text.includes('NOT_INSTALLED') && s.store && (
+        <a href={s.store} target="_blank" rel="noreferrer" className="mt-2 inline-block font-medium text-[#004AC6] underline">Get it on Play Store</a>
+      )}
+    </div>
+  );
+}
 
-  const [pools, setPools] = useState({ eyecon: [], truecaller: [] });
-  const [pushState, setPushState] = useState({});
-  const [busy, setBusy] = useState(false);
-  const [sendingId, setSendingId] = useState('');
+const usbError = (e, key) => ({
+  type: 'error',
+  text: describeUsbError(e),
+  store: key && `https://play.google.com/store/apps/details?id=${USB_APPS[key].packageName}`,
+});
 
-  const [secrets, setSecrets] = useState({
-    eyecon: { cid: '' },
-    truecaller: { token: '' },
-  });
-  const [usbImport, setUsbImport] = useState(initialUsbState);
-  const [usbBusy, setUsbBusy] = useState(false);
-  const [usbConnected, setUsbConnected] = useState(false);
-  const [usbInstalling, setUsbInstalling] = useState(null);
+export default function DevPage() {
+  const [token, setToken] = useState('');
+  const [url, setUrl] = useState(process.env.NEXT_PUBLIC_LOOKUP_API || '');
+  const [editUrl, setEditUrl] = useState(!process.env.NEXT_PUBLIC_LOOKUP_API);
+  const [pool, setPool] = useState({});
+  const [status, setStatus] = useState({}); // one slot per provider, plus "phone" and "tools"
+  const [manual, setManual] = useState({ eyecon: '', truecaller: '' });
+  const [busy, setBusy] = useState('');
+  const [tab, setTab] = useState('keys');
+  const [confirmId, setConfirmId] = useState('');
+  const [usbOk, setUsbOk] = useState(true);
+  const session = useRef(null);
+  const seq = useRef({});
 
-  const usbSessionRef = useRef(null);
-  const apkInputRefs = useRef({});
-  const tokenInputRef = useRef(null);
-  const deviceLabelRef = useRef('');
+  const base = url.trim().replace(/\/+$/, '');
+  const ready = Boolean(token.trim() && base);
+  const say = (slot, value) => setStatus((s) => ({ ...s, [slot]: value }));
+
+  const api = useCallback(async (path, options = {}) => {
+    const res = await fetch(`${base}/admin/keys/${path}`, {
+      ...options,
+      headers: { Authorization: `Bearer ${token.trim()}`, ...(options.body && { 'Content-Type': 'application/json' }) },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const error = new Error(res.status === 401 ? 'Wrong ADMIN_TOKEN' : data.error || `HTTP ${res.status}`);
+      error.status = res.status;
+      throw error;
+    }
+    return data;
+  }, [base, token]);
+
+  const loadPool = useCallback(async (p) => {
+    const id = (seq.current[p] = (seq.current[p] || 0) + 1);
+    let next;
+    try {
+      next = { keys: (await api(p)).keys || [] };
+    } catch (e) {
+      next = { error: e.message };
+    }
+    if (seq.current[p] === id) setPool((s) => ({ ...s, [p]: next }));
+  }, [api]);
+
+  const refresh = () => PROVIDERS.forEach(loadPool);
 
   useEffect(() => {
-    if (isWebUsbAvailable()) void preloadUsbLibraries().catch(() => {});
+    setPool({});
+    PROVIDERS.forEach((p) => { seq.current[p] = (seq.current[p] || 0) + 1; });
+    if (!ready) return;
+    const t = setTimeout(() => PROVIDERS.forEach(loadPool), 500);
+    return () => clearTimeout(t);
+  }, [ready, loadPool]);
+
+  useEffect(() => {
+    setUsbOk(isWebUsbAvailable());
+    Promise.resolve(preloadUsbLibraries()).catch(() => {});
+    return () => { if (session.current) disconnectUsbSession(session.current); };
   }, []);
 
-  useEffect(
-    () => () => {
-      void disconnectUsbSession(usbSessionRef.current);
-    },
-    []
-  );
-
-  function adminCreds() {
-    return {
-      base: String(adminBase || '').trim().replace(/\/+$/, ''),
-      token: String(adminToken || '').trim(),
-    };
+  async function connect() {
+    if (session.current) await Promise.resolve(disconnectUsbSession(session.current)).catch(() => {});
+    session.current = null;
+    session.current = await connectUsbDevice();
+    return session.current;
   }
 
-  const refreshPools = useCallback(async (opts = {}) => {
-    const base = String(adminBase || '').trim().replace(/\/+$/, '');
-    const token = String(adminToken || '').trim();
-    if (!base || !token) {
-      setConnState('');
-      setConnMessage('');
-      return false;
-    }
-    if (!opts.quiet) setConnState('checking');
+  async function push(p, value, { note = 'added from /dev', expiry, slot } = {}) {
+    const target = slot || p;
+    say(target, { type: 'busy', text: 'Pushing to server…' });
+    const body = { [FIELD[p]]: value, note, metadata: { source: '/dev' } };
+    const expiresAt = expiry ? Date.parse(expiry) : NaN;
+    if (p === 'truecaller' && Number.isFinite(expiresAt)) body.expiresAt = expiresAt;
     try {
-      const [eyeRes, tcRes] = await Promise.all([
-        fetch(`${base}/admin/keys/eyecon`, { headers: { Authorization: `Bearer ${token}` } }),
-        fetch(`${base}/admin/keys/truecaller`, { headers: { Authorization: `Bearer ${token}` } }),
-      ]);
-      const eyeData = await eyeRes.json().catch(() => ({}));
-      const tcData = await tcRes.json().catch(() => ({}));
-      if (!eyeRes.ok || !tcRes.ok) {
-        setConnState('error');
-        setConnMessage(eyeData?.error || tcData?.error || `Server returned HTTP ${eyeRes.status}`);
-        return false;
-      }
-      const eyeKeys = eyeData.keys || [];
-      const tcKeys = tcData.keys || [];
-      setPools({ eyecon: eyeKeys, truecaller: tcKeys });
-      setConnState('ok');
-      setConnMessage(
-        `Eyecon: ${eyeKeys.filter(isUsable).length} active · TrueCaller: ${tcKeys.filter(isUsable).length} active`
-      );
+      const { key } = await api(p, { method: 'POST', body: JSON.stringify(body) });
+      const tailLabel = key?.tail || `***${value.slice(-4)}`;
+      say(target, { type: 'ok', text: `Added to pool (${tailLabel})` });
       return true;
-    } catch (err) {
-      setConnState('error');
-      setConnMessage(`Cannot reach Worker: ${err.message}`);
-      return false;
-    }
-  }, [adminBase, adminToken]);
-
-  // Auto-check connection and pool counts shortly after ADMIN_TOKEN is typed/pasted.
-  useEffect(() => {
-    if (!adminBase.trim() || !adminToken.trim()) {
-      setConnState('');
-      setConnMessage('');
-      return undefined;
-    }
-    const timer = setTimeout(() => void refreshPools({ quiet: connState === 'ok' }), 450);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [adminBase, adminToken, refreshPools]);
-
-  function patchSecret(providerId, key, value) {
-    setSecrets((prev) => ({
-      ...prev,
-      [providerId]: { ...prev[providerId], [key]: value },
-    }));
-  }
-
-  function patchUsbStep(key, patch) {
-    setUsbImport((prev) => ({
-      ...prev,
-      steps: { ...prev.steps, [key]: { ...prev.steps[key], ...patch } },
-    }));
-  }
-
-  async function pushKey(providerId, value, opts = {}) {
-    const { base, token } = adminCreds();
-    const secret = String(value ?? '').trim();
-    if (!base || !token) {
-      setPushState((p) => ({ ...p, [providerId]: { state: 'failed', detail: 'Enter ADMIN_TOKEN above first.' } }));
-      tokenInputRef.current?.focus();
-      return false;
-    }
-    if (!secret) {
-      setPushState((p) => ({ ...p, [providerId]: { state: 'failed', detail: `No ${providerId === 'eyecon' ? 'CID' : 'installationId'} entered.` } }));
-      return false;
-    }
-    const label = opts.note || 'added from /dev';
-    const body =
-      providerId === 'eyecon'
-        ? { cid: secret, note: label.slice(0, 120), metadata: { source: 'web-dev', label } }
-        : {
-            installationId: secret,
-            note: label.slice(0, 120),
-            ...(opts.expiresAt ? { expiresAt: opts.expiresAt } : {}),
-            metadata: { source: 'web-dev', label },
-          };
-
-    const tag = `${providerId}:${opts.manual ? 'manual' : 'auto'}`;
-    if (opts.manual) setSendingId(providerId);
-    setPushState((p) => ({ ...p, [providerId]: { state: 'running', detail: 'Sending…' } }));
-    try {
-      const res = await fetch(`${base}/admin/keys/${providerId}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify(body),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) {
-        const duplicate =
-          data?.error === 'cid already exists' || data?.error === 'installationId already exists';
-        setPushState((p) => ({
-          ...p,
-          [providerId]: duplicate
-            ? { state: 'info', detail: 'Already on server (in pool)' }
-            : { state: 'failed', detail: shortError(data?.error || `HTTP ${res.status}`) },
-        }));
-        if (duplicate) void refreshPools({ quiet: true });
-        return duplicate;
+    } catch (e) {
+      if (e.status === 409) {
+        say(target, { type: 'info', text: 'Already in pool' });
+        return true;
       }
-      setPushState((p) => ({
-        ...p,
-        [providerId]: { state: 'success', detail: `Added to server (${data.key?.tail || 'ok'})` },
-      }));
-      void refreshPools({ quiet: true });
-      return true;
-    } catch (err) {
-      setPushState((p) => ({ ...p, [providerId]: { state: 'failed', detail: `Request failed: ${err.message}` } }));
+      say(target, { type: 'error', text: `Push failed: ${e.message}` });
       return false;
     } finally {
-      if (opts.manual) setSendingId('');
+      loadPool(p);
     }
   }
 
   async function pullAndPush() {
-    const { base, token } = adminCreds();
-    if (!base || !token) {
-      setConnState('error');
-      setConnMessage('Enter ADMIN_TOKEN above first.');
-      tokenInputRef.current?.focus();
-      return;
-    }
-    if (!isWebUsbAvailable()) {
-      setUsbImport(initialUsbState());
-      patchUsbStep('device', {
-        state: 'failed',
-        detail: 'WebUSB unavailable. Open /dev in Chrome or Edge on localhost/HTTPS, or paste keys manually below.',
-      });
-      return;
-    }
-
-    setBusy(true);
-    setUsbImport(initialUsbState());
-    setPushState({});
-
-    patchUsbStep('device', { state: 'running', detail: 'Connecting…' });
-    await disconnectUsbSession(usbSessionRef.current);
-    usbSessionRef.current = null;
-    setUsbConnected(false);
-
-    let session;
+    setBusy('pull');
+    setStatus({ phone: { type: 'busy', text: 'Connecting to phone' } });
     try {
-      session = await connectUsbDevice();
-      usbSessionRef.current = session;
-      setUsbConnected(true);
-      deviceLabelRef.current = session.label || '';
-      patchUsbStep('device', { state: 'success', detail: session.label || 'Connected' });
-    } catch (error) {
-      patchUsbStep('device', { state: 'failed', detail: describeUsbError(error) });
-      setBusy(false);
-      return;
-    }
-
-    const adb = session.adb;
-
-    // Eyecon: pull -> store in memory -> push straight to server
-    patchUsbStep('eyecon', { state: 'running', detail: 'Reading CID…' });
-    try {
-      const result = await readEyeconViaUsb(adb);
-      patchSecret('eyecon', 'cid', result.cid);
-      patchUsbStep('eyecon', { state: 'success', detail: 'Read' });
-      await pushKey('eyecon', result.cid, { note: deviceLabelRef.current || 'usb pull' });
-    } catch (error) {
-      patchUsbStep('eyecon', { state: 'failed', detail: describeUsbError(error) });
-    }
-
-    // TrueCaller: pull -> store in memory -> push straight to server
-    patchUsbStep('truecaller', { state: 'running', detail: 'Reading installationId…' });
-    try {
-      const result = await readTrueCallerViaUsb(adb);
-      patchSecret('truecaller', 'token', result.installationId);
-      patchUsbStep('truecaller', { state: 'success', detail: 'Read' });
-      const expMs = result.expiry ? new Date(result.expiry).getTime() : 0;
-      await pushKey('truecaller', result.installationId, {
-        note: deviceLabelRef.current || 'usb pull',
-        expiresAt: Number.isFinite(expMs) && expMs > 0 ? expMs : undefined,
-      });
-    } catch (error) {
-      patchUsbStep('truecaller', { state: 'failed', detail: describeUsbError(error) });
-    }
-
-    setBusy(false);
-  }
-
-  // --- Phone tools (inside collapsed troubleshooting panel) ---
-
-  function isNotInstalledStep(key) {
-    return /^(EYECON|TRUECALLER)_NOT_INSTALLED:/.test(usbImport.steps[key]?.detail ?? '');
-  }
-
-  function needsReplace(key) {
-    return /^(EYECON|TRUECALLER)_NOT_DEBUGGABLE:|^APK_REPLACE_REQUIRED:/.test(usbImport.steps[key]?.detail ?? '');
-  }
-
-  function confirmReplace(key) {
-    const app = USB_APPS[key];
-    if (typeof window === 'undefined') return true;
-    return window.confirm(
-      `Replace the existing ${app.label} app on the phone? Uninstalling it clears the ${app.label} app data.`
-    );
-  }
-
-  async function installProviderApk(key, file, { replace = false } = {}) {
-    const adb = usbSessionRef.current?.adb;
-    const app = USB_APPS[key];
-    if (!adb || !app) return;
-    if (replace && !confirmReplace(key)) return;
-    setUsbBusy(true);
-    setUsbInstalling(key);
-    patchUsbStep(key, { state: 'running', detail: `Loading ${file?.name || app.apkName}…` });
-    try {
-      const apk = file ?? (await fetchProjectApk(key));
-      if (replace) {
-        patchUsbStep(key, { state: 'running', detail: `Removing existing ${app.label} app…` });
-        await uninstallPackageViaUsb(adb, key);
+      const { adb, label } = await connect();
+      say('phone', { type: 'ok', text: `Connected to ${label}` });
+      for (const p of PROVIDERS) {
+        say(p, { type: 'busy', text: 'Reading from phone' });
+        try {
+          const read = p === 'eyecon' ? await readEyeconViaUsb(adb) : await readTrueCallerViaUsb(adb);
+          await push(p, read[FIELD[p]], { note: label, expiry: read.expiry });
+        } catch (e) {
+          say(p, usbError(e, p));
+        }
       }
-      patchUsbStep(key, { state: 'running', detail: `Pushing ${apk.name} over USB…` });
-      await installApkViaUsb(adb, apk, {
-        onProgress: ({ loaded, percent }) => {
-          const sizeLabel =
-            percent != null
-              ? `${percent}%`
-              : loaded
-                ? `${(loaded / (1024 * 1024)).toFixed(1)} MB`
-                : '';
-          patchUsbStep(key, {
-            state: 'running',
-            detail: `Pushing ${apk.name}${sizeLabel ? ` · ${sizeLabel}` : ''}…`,
-          });
-        },
-      });
-      patchUsbStep(key, { state: 'running', detail: `Installed. Opening ${app.label} on the phone…` });
-      await launchAppViaUsb(adb, key);
-      patchUsbStep(key, {
-        state: 'ready',
-        detail: `${app.label} installed and opened on the phone. ${app.setupHint}`,
-      });
-    } catch (error) {
-      patchUsbStep(key, { state: 'failed', detail: describeUsbError(error) });
+    } catch (e) {
+      say('phone', usbError(e));
     } finally {
-      setUsbInstalling(null);
-      setUsbBusy(false);
+      setBusy('');
     }
   }
 
-  async function launchProviderApp(key) {
-    const adb = usbSessionRef.current?.adb;
-    const app = USB_APPS[key];
-    if (!adb || !app) return;
-    setUsbBusy(true);
-    setUsbInstalling(key);
-    patchUsbStep(key, { state: 'running', detail: `Opening ${app.label} on the phone…` });
-    try {
-      await launchAppViaUsb(adb, key);
-      patchUsbStep(key, {
-        state: 'ready',
-        detail: `${app.label} opened on the phone. ${app.setupHint}`,
-      });
-    } catch (error) {
-      patchUsbStep(key, { state: 'failed', detail: describeUsbError(error) });
-    } finally {
-      setUsbInstalling(null);
-      setUsbBusy(false);
-    }
+  async function sendManual(p) {
+    setBusy(`manual-${p}`);
+    if (await push(p, manual[p].trim(), { slot: `manual-${p}` })) setManual((m) => ({ ...m, [p]: '' }));
+    setBusy('');
   }
 
-  async function adminKeyAction(providerId, keyId, method, suffix = '') {
-    const { base, token } = adminCreds();
-    if (!base || !token) return;
+  async function tool(p, action, file, { replace = false } = {}) {
+    setBusy('tool');
+    const note = (text, type = 'busy') => say('tools', { type, text: `${NAME[p]}: ${text}` });
     try {
-      const res = await fetch(
-        `${base}/admin/keys/${providerId}${keyId ? `/${keyId}` : ''}${suffix}`,
-        { method, headers: { Authorization: `Bearer ${token}` } }
-      );
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        setConnState('error');
-        setConnMessage(data?.error || `HTTP ${res.status}`);
-        return;
+      note('connecting');
+      const { adb } = session.current || (await connect());
+      if (action === 'open') {
+        await launchAppViaUsb(adb, p);
+        note('app opened', 'ok');
+      } else {
+        if (replace) {
+          note('removing existing app');
+          await uninstallPackageViaUsb(adb, p);
+        }
+        note('preparing APK');
+        const apk = file || (await fetchProjectApk(p));
+        await installApkViaUsb(adb, apk, { onProgress: ({ percent }) => note(`installing ${Math.round(percent || 0)}%`) });
+        await launchAppViaUsb(adb, p);
+        note('installed and opened on phone', 'ok');
       }
-      await refreshPools({ quiet: true });
-    } catch (err) {
-      setConnState('error');
-      setConnMessage(err.message);
+    } catch (e) {
+      // drop the session so a retry reconnects cleanly
+      if (session.current) await Promise.resolve(disconnectUsbSession(session.current)).catch(() => {});
+      session.current = null;
+      say('tools', { ...usbError(e, p), provider: p });
+    } finally {
+      setBusy('');
     }
   }
 
-  const providerStatusText = (providerId) => {
-    const st = pushState[providerId];
-    if (st?.detail) {
-      return (
-        <span
-          className={`text-[12px] font-medium ${
-            st.state === 'failed'
-              ? 'text-error-ink'
-              : st.state === 'success'
-                ? 'text-success'
-                : 'text-muted-foreground'
-          }`}
-        >
-          {st.state === 'success' && '✓ '}
-          {st.detail}
-        </span>
-      );
+  async function manageKey(p, k, action) {
+    setBusy('key');
+    say(p, null);
+    try {
+      await api(`${p}/${k.id}${action === 'remove' ? '' : `/${action}`}`, { method: action === 'remove' ? 'DELETE' : 'POST' });
+    } catch (e) {
+      say(p, { type: 'error', text: `Could not ${action} ${k.tail}: ${e.message}` });
     }
-    if (connState === 'ok') {
-      const items = pools[providerId] || [];
-      const active = items.filter(isUsable).length;
-      return (
-        <span className={`text-[12px] ${active > 0 ? 'text-success' : 'text-error-ink'}`}>
-          {active > 0 ? `${active} active on server` : 'No active key on server'}
-        </span>
-      );
-    }
-    return null;
-  };
+    await loadPool(p);
+    setConfirmId('');
+    setBusy('');
+  }
+
+  function health(p) {
+    if (!ready) return { text: 'Needs ADMIN_TOKEN', tone: 'text-slate-500' };
+    const data = pool[p];
+    if (!data) return { text: 'Checking server', tone: 'text-slate-500' };
+    if (data.error) return { text: 'Server check failed', sub: data.error, tone: 'text-[#93000A]' };
+    const active = data.keys.filter((k) => keyState(k) === 'Active');
+    if (!active.length) return { text: 'No active key on server', tone: 'text-[#93000A]' };
+    const expiries = active.map((k) => k.expiresAt).filter(Boolean);
+    const nextExpiry = expiries.length ? Math.min(...expiries) : 0;
+    return {
+      text: `${active.length} active on server`,
+      sub: p === 'truecaller' && nextExpiry ? `Next expiry ${fmt(nextExpiry)}` : '',
+      tone: 'text-green-700',
+    };
+  }
+
+  const usbDisabled = Boolean(busy) || !usbOk;
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <header className="w-full border-b border-border bg-card">
-        <div className="mx-auto flex w-full max-w-2xl items-center px-6 py-4">
-          <Link href="/" className="flex min-w-0 items-center gap-3">
-            <span className="flex size-9 shrink-0 items-center justify-center bg-brand-dark text-white">
-              <Phone className="size-[18px]" aria-hidden="true" />
-            </span>
-            <span className="truncate font-heading text-[18px] font-semibold tracking-[-0.15px] text-foreground">
-              Caller ID Lookup
-            </span>
+    <div className="min-h-screen bg-[#F8FAFC] text-[#0B1C30]">
+      <header className="border-b border-slate-300 bg-white">
+        <div className="mx-auto max-w-3xl px-4 py-4">
+          <Link href="/" className="inline-flex items-center gap-3 text-base font-semibold">
+            <span className="flex h-9 w-9 items-center justify-center bg-[#0B1C30] text-white"><Phone size={18} /></span>
+            Caller ID Lookup
           </Link>
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 px-6 py-6">
-        {/* Step 1: admin token */}
-        <section className="ui-panel p-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="field-label" htmlFor="admin-token">
-                ADMIN_TOKEN
-              </label>
-              <SecretInput
-                id="admin-token"
-                inputRef={tokenInputRef}
-                value={adminToken}
-                onChange={(e) => setAdminToken(e.target.value)}
-                placeholder="Paste worker ADMIN_TOKEN"
-              />
-            </div>
-            <div>
-              <label className="field-label" htmlFor="admin-base">
-                Server (Worker) URL
-              </label>
-              <input
-                id="admin-base"
-                className="control control-compact font-mono"
-                value={adminBase}
-                onChange={(e) => setAdminBase(e.target.value)}
-                placeholder="http://127.0.0.1:8787"
-                autoComplete="off"
-                spellCheck={false}
-              />
-            </div>
+      <main className="mx-auto max-w-3xl space-y-6 px-4 py-6">
+        <div>
+          <div className="flex items-center gap-3">
+            <label className="shrink-0 text-sm font-semibold" htmlFor="token">ADMIN_TOKEN</label>
+            <SecretInput id="token" label="ADMIN_TOKEN" value={token} onChange={setToken} disabled={Boolean(busy)} autoFocus />
           </div>
-          {(connMessage || connState === 'checking' || adminToken.trim()) && (
-            <div className="mt-2.5 flex items-center justify-between gap-2 text-[12px]">
-              <span
-                className={
-                  connState === 'ok'
-                    ? 'text-success'
-                    : connState === 'error'
-                      ? 'text-error-ink'
-                      : 'text-muted-foreground'
-                }
-              >
-                {connState === 'checking' ? 'Checking…' : connMessage}
-              </span>
-              {adminToken.trim() && (
-                <button
-                  type="button"
-                  onClick={() => void refreshPools()}
-                  aria-label="Refresh"
-                  className="shrink-0 text-muted-foreground hover:text-foreground"
-                >
-                  <RefreshCw className={`size-3.5 ${connState === 'checking' ? 'animate-spin' : ''}`} aria-hidden="true" />
-                </button>
-              )}
-            </div>
-          )}
-        </section>
-
-        {/* Step 2: one-click pull and push */}
-        <section className="ui-panel">
-          <div className="flex flex-col gap-3 p-4">
-            <button
-              type="button"
-              onClick={() => void pullAndPush()}
-              disabled={busy}
-              className="btn btn-primary w-full"
-              style={{ height: '2.75rem', fontSize: '14px' }}
-            >
-              {busy ? (
-                <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <Phone className="size-4" aria-hidden="true" />
-              )}
-              {busy ? 'Reading phone & pushing keys…' : 'Pull from phone & push to server'}
+          <div className="mt-2 flex items-center justify-end gap-2 text-sm text-slate-600">
+            {editUrl ? (
+              <input aria-label="Worker URL" placeholder="Worker URL" value={url} onChange={(e) => setUrl(e.target.value)}
+                disabled={Boolean(busy)} className={`${input} max-w-sm`} />
+            ) : (
+              <span className="min-w-0 truncate">{base}</span>
+            )}
+            <button type="button" onClick={() => setEditUrl(!editUrl)} className="shrink-0 font-medium text-[#004AC6] hover:underline">
+              {editUrl ? 'Done' : 'Change server'}
             </button>
-
-
-            {!isWebUsbAvailable() && (
-              <p className="flex items-start gap-2 border-l-2 border-error-ink bg-error-container px-3 py-2 text-[12px] leading-5 text-error-ink">
-                <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                WebUSB needs Chrome or Edge over HTTPS or localhost.
-              </p>
-            )}
-
-            {(usbImport.steps.device.detail ||
-              usbImport.steps.eyecon.detail ||
-              usbImport.steps.truecaller.detail) && (
-              <div className="flex flex-col gap-1.5 border-t border-border pt-3">
-                {USB_STEP_ROWS.map(([key, label]) => {
-                  const step = usbImport.steps[key];
-                  if (!step.detail && step.state === 'pending') return null;
-                  return (
-                    <div key={key} className="flex items-start gap-2 text-[12px] leading-5">
-                      <span className={`${usbStatusClass(step.state)} mt-0.5`}>{step.state}</span>
-                      <span className="min-w-0">
-                        <span className="font-medium text-foreground">{label}:</span>{' '}
-                        <span className="text-muted-foreground">{step.detail}</span>
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
           </div>
+        </div>
 
-          <div className="divide-y divide-border border-t border-border">
-            {['eyecon', 'truecaller'].map((providerId) => (
-              <div key={providerId} className="flex items-center justify-between gap-3 px-4 py-3">
-                <span className="text-[14px] font-semibold text-foreground">
-                  {providerId === 'eyecon' ? 'Eyecon' : 'TrueCaller'}
-                </span>
-                {providerStatusText(providerId)}
-              </div>
-            ))}
+        <section className="border border-slate-300 bg-white">
+          <div className="p-5">
+            <button type="button" onClick={pullAndPush} disabled={usbDisabled || !ready} className={`${primary} w-full text-base`} style={{ height: '4rem' }}>
+              {busy === 'pull' ? <Loader2 size={20} className="animate-spin motion-reduce:animate-none" /> : <Usb size={20} />}
+              Pull from phone &amp; push to server
+            </button>
+            {!usbOk && <p className="mt-3 text-sm text-[#93000A]">WebUSB unavailable. Use Chrome or Edge on HTTPS or localhost.</p>}
+            <Status s={status.phone} />
           </div>
-
-          <details className="border-t border-border">
-            <summary className="cursor-pointer px-4 py-3 text-[12px] font-medium text-muted-foreground hover:text-foreground">
-              Paste manually
-            </summary>
-            <div className="flex flex-col gap-4 border-t border-border p-4">
-              <div className="flex flex-col gap-1.5">
-                <label className="field-label" htmlFor="manual-cid">
-                  Eyecon Client ID (CID)
-                </label>
-                <div className="flex items-start gap-2">
-                  <div className="min-w-0 flex-1">
-                    <SecretInput
-                      id="manual-cid"
-                      value={secrets.eyecon.cid}
-                      onChange={(e) => patchSecret('eyecon', 'cid', e.target.value)}
-                      placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    disabled={sendingId === 'eyecon'}
-                    onClick={() => void pushKey('eyecon', secrets.eyecon.cid, { manual: true })}
-                    className="btn btn-primary btn-compact h-9"
-                  >
-                    {sendingId === 'eyecon' ? 'Sending…' : 'Send'}
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="field-label" htmlFor="manual-tc">
-                  TrueCaller installationId
-                </label>
-                <div className="flex items-start gap-2">
-                  <div className="min-w-0 flex-1">
-                    <SecretInput
-                      id="manual-tc"
-                      value={secrets.truecaller.token}
-                      onChange={(e) => patchSecret('truecaller', 'token', e.target.value)}
-                      placeholder="installationId from account.xml"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    disabled={sendingId === 'truecaller'}
-                    onClick={() => void pushKey('truecaller', secrets.truecaller.token, { manual: true })}
-                    className="btn btn-primary btn-compact h-9"
-                  >
-                    {sendingId === 'truecaller' ? 'Sending…' : 'Send'}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </details>
-        </section>
-
-        {/* Occasional maintenance: collapsed to one line each */}
-        <details className="ui-panel">
-          <summary className="cursor-pointer px-4 py-3 text-[12px] font-medium text-muted-foreground hover:text-foreground">
-            Server pool
-          </summary>
-          <div className="flex flex-col gap-4 border-t border-border p-4">
-            {['eyecon', 'truecaller'].map((providerId) => {
-              const items = pools[providerId] || [];
+          <div className="grid border-t border-slate-300 sm:grid-cols-2 sm:divide-x sm:divide-slate-300">
+            {PROVIDERS.map((p) => {
+              const h = health(p);
               return (
-                <div key={providerId} className="flex flex-col gap-1.5">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                    {providerId === 'eyecon' ? 'Eyecon' : 'TrueCaller'} ({items.length})
-                  </p>
-                  {items.length === 0 ? (
-                    <p className="text-[12px] text-muted-foreground">None stored.</p>
-                  ) : (
-                    items.map((item) => (
-                      <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border border-border px-3 py-2 text-[12px]">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-foreground">{item.tail}</span>
-                          {poolBadge(item)}
-                          {item.note ? <span className="text-muted-foreground">· {item.note}</span> : null}
-                        </div>
-                        <div className="flex items-center gap-3 text-[12px]">
-                          {item.status === 'disabled' || item.status === 'dead' ? (
-                            <button
-                              type="button"
-                              onClick={() => void adminKeyAction(providerId, item.id, 'POST', '/enable')}
-                              className="text-brand-blue hover:underline"
-                            >
-                              Enable
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => void adminKeyAction(providerId, item.id, 'POST', '/disable')}
-                              className="text-muted-foreground hover:text-foreground"
-                            >
-                              Disable
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (window.confirm(`Remove ${item.tail} from the server pool?`)) {
-                                void adminKeyAction(providerId, item.id, 'DELETE');
-                              }
-                            }}
-                            className="hover:underline"
-                            style={{ color: 'var(--error-ink)' }}
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      </div>
-                    ))
-                  )}
+                <div key={p} className="min-w-0 border-b border-slate-200 p-5 sm:border-b-0">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-medium text-slate-600">{NAME[p]}</h2>
+                    <button type="button" onClick={() => loadPool(p)} disabled={!ready} aria-label={`Refresh ${NAME[p]}`}
+                      className="p-1 text-slate-500 hover:text-[#0B1C30] disabled:opacity-40"><RefreshCw size={14} /></button>
+                  </div>
+                  <p className={`mt-1 text-lg font-semibold ${h.tone}`}>{h.text}</p>
+                  {h.sub && <p className="text-sm text-slate-600">{h.sub}</p>}
+                  <Status s={status[p]} />
                 </div>
               );
             })}
           </div>
-        </details>
+        </section>
 
-        <details className="ui-panel">
-          <summary className="cursor-pointer px-4 py-3 text-[12px] font-medium text-muted-foreground hover:text-foreground">
-            Phone tools
-          </summary>
-          <div className="flex flex-col gap-3 border-t border-border p-4 text-[12px] leading-5">
-            <div className="flex flex-wrap items-center gap-3">
-              <a href="/help" className="btn btn-secondary btn-compact">
-                Setup guide
-              </a>
-              <a href="/import_credentials.py" download className="btn btn-secondary btn-compact">
-                Local helper (.py)
-              </a>
-              <code className="text-muted-foreground">USB_DRIVER_BUSY → taskkill /F /IM adb.exe</code>
+        <section className="pt-4">
+          <nav className="flex gap-6 border-b border-slate-300">
+            {[['keys', 'Stored keys'], ['manual', 'Paste manually'], ['tools', 'Phone tools']].map(([id, label]) => (
+              <button key={id} type="button" onClick={() => setTab(id)} aria-pressed={tab === id}
+                className={`-mb-px border-b-2 pb-2 text-sm font-medium ${tab === id ? 'border-[#0B1C30]' : 'border-transparent text-slate-500 hover:text-[#0B1C30]'}`}>
+                {label}
+              </button>
+            ))}
+          </nav>
+
+          {tab === 'keys' && (
+            <div className="space-y-5 pt-4">
+              {!ready ? <p className="text-sm text-slate-600">Needs ADMIN_TOKEN</p> : PROVIDERS.map((p) => (
+                <div key={p}>
+                  <h3 className="mb-2 text-sm font-semibold">{NAME[p]}</h3>
+                  {!pool[p]?.keys?.length ? (
+                    <p className="text-sm text-slate-600">{pool[p]?.error || (pool[p] ? 'No stored keys' : 'Loading')}</p>
+                  ) : (
+                    <ul className="divide-y divide-slate-200 border border-slate-300 bg-white">
+                      {pool[p].keys.map((k) => {
+                        const state = keyState(k);
+                        const off = k.status !== 'active';
+                        return (
+                          <li key={k.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
+                            <span className="w-20 shrink-0 font-mono">{k.tail}</span>
+                            <span className={`w-20 py-0.5 text-center text-xs font-semibold ${BADGE[state]}`}>{state}</span>
+                            <span className="min-w-0 flex-1 truncate text-slate-600">
+                              {k.note}{p === 'truecaller' && k.expiresAt ? `${k.note ? ', ' : ''}expires ${fmt(k.expiresAt)}` : ''}
+                            </span>
+                            <button type="button" disabled={Boolean(busy)} onClick={() => manageKey(p, k, off ? 'enable' : 'disable')}
+                              className="font-medium text-[#004AC6] hover:underline disabled:opacity-40">{off ? 'Enable' : 'Disable'}</button>
+                            <button type="button" disabled={Boolean(busy)} onBlur={() => setConfirmId('')}
+                              onClick={() => (confirmId === k.id ? manageKey(p, k, 'remove') : setConfirmId(k.id))}
+                              className="font-medium text-[#93000A] hover:underline disabled:opacity-40">
+                              {confirmId === k.id ? 'Confirm remove' : 'Remove'}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              ))}
             </div>
+          )}
 
-            {usbConnected && (
-              <ul className="flex flex-col gap-2 border-t border-border pt-3">
-                {['eyecon', 'truecaller'].map((key) => {
-                  const app = USB_APPS[key];
-                  const notInstalled = isNotInstalledStep(key);
-                  const replaceNeeded = needsReplace(key);
-                  const working = usbInstalling === key;
-                  return (
-                    <li key={key} className="flex flex-col gap-1.5 border-b border-border pb-2 last:border-b-0">
-                      <span className="font-semibold text-foreground">{app.label}</span>
-                      <span className="flex flex-wrap items-center gap-2">
-                        {notInstalled && (
-                          <a href={INSTALL_LINKS[key]} target="_blank" rel="noreferrer" className="btn btn-secondary btn-compact">
-                            Play Store
-                          </a>
-                        )}
-                        <button
-                          type="button"
-                          disabled={usbBusy}
-                          onClick={() => installProviderApk(key, null, { replace: replaceNeeded })}
-                          className="btn btn-secondary btn-compact"
-                        >
-                          {working
-                            ? 'Installing…'
-                            : replaceNeeded
-                              ? 'Reinstall debug APK'
-                              : 'Install project APK'}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={usbBusy}
-                          onClick={() => apkInputRefs.current[key]?.click()}
-                          className="btn btn-secondary btn-compact"
-                        >
-                          Choose APK…
-                        </button>
-                        <button
-                          type="button"
-                          disabled={usbBusy}
-                          onClick={() => launchProviderApp(key)}
-                          className="btn btn-secondary btn-compact"
-                        >
-                          Open app
-                        </button>
-                        <input
-                          ref={(node) => {
-                            apkInputRefs.current[key] = node;
-                          }}
-                          type="file"
-                          accept=".apk,application/vnd.android.package-archive"
-                          className="hidden"
-                          onChange={(event) => {
-                            const file = event.target.files?.[0];
-                            event.target.value = '';
-                            void installProviderApk(key, file, { replace: replaceNeeded });
-                          }}
-                        />
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+          {tab === 'manual' && (
+            <div className="space-y-4 pt-4">
+              {PROVIDERS.map((p) => (
+                <div key={p}>
+                  <div className="flex gap-2">
+                    <SecretInput label={p === 'eyecon' ? 'Eyecon CID' : 'TrueCaller installationId'} value={manual[p]}
+                      onChange={(v) => setManual((m) => ({ ...m, [p]: v }))} disabled={Boolean(busy)} />
+                    <button type="button" onClick={() => sendManual(p)} disabled={!ready || Boolean(busy) || !manual[p].trim()} className={`${quiet} shrink-0`}>
+                      {busy === `manual-${p}` ? <Loader2 size={16} className="animate-spin" /> : null}
+                      Push
+                    </button>
+                  </div>
+                  <Status s={status[`manual-${p}`]} />
+                </div>
+              ))}
+            </div>
+          )}
 
-          </div>
-        </details>
+          {tab === 'tools' && (
+            <div className="pt-4">
+              {PROVIDERS.map((p) => (
+                <div key={p} className="mb-3 flex flex-wrap items-center gap-2">
+                  <span className="w-24 text-sm font-semibold">{NAME[p]}</span>
+                  <button type="button" className={quiet} disabled={usbDisabled} onClick={() => tool(p, 'install')}>Install project APK</button>
+                  <label className={`${quiet} cursor-pointer focus-within:outline ${usbDisabled ? 'pointer-events-none opacity-40' : ''}`}>
+                    Choose APK
+                    <input type="file" accept=".apk" className="sr-only" disabled={usbDisabled}
+                      onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) tool(p, 'install', f); }} />
+                  </label>
+                  <button type="button" className={quiet} disabled={usbDisabled} onClick={() => tool(p, 'open')}>Open app</button>
+                </div>
+              ))}
+              <Status s={status.tools} />
+              {status.tools?.text?.includes('APK_REPLACE_REQUIRED') && status.tools.provider && (
+                <button
+                  type="button"
+                  disabled={usbDisabled}
+                  onClick={() => {
+                    const p = status.tools.provider;
+                    if (window.confirm(`Uninstall ${NAME[p]} on the phone? This clears its app data so the debug APK can be installed.`)) {
+                      void tool(p, 'install', null, { replace: true });
+                    }
+                  }}
+                  className={`${quiet} mt-3`}
+                >
+                  Uninstall existing {NAME[status.tools.provider]} &amp; reinstall
+                </button>
+              )}
+              <div className="mt-5 flex gap-5 text-sm font-medium text-[#004AC6]">
+                <Link href="/help" className="hover:underline">Setup guide</Link>
+                <a href="/import_credentials.py" download className="hover:underline">Download Python helper</a>
+              </div>
+            </div>
+          )}
+        </section>
       </main>
     </div>
   );

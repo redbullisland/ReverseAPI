@@ -108,10 +108,10 @@ npx wrangler deploy --config worker/wrangler.toml
 
 ## Adding keys
 
-Use the internal `/dev` page (hidden from the public UI): fill `ADMIN_TOKEN` (Worker base URL defaults
-to `NEXT_PUBLIC_LOOKUP_API`) and click **Pull from phone & push to server** to read Eyecon and TrueCaller
-keys over WebUSB and push both in one step. Or expand **Paste manually** to send a key yourself. Expand
-**Server pool** to disable, enable, or remove stored keys (expand **Phone tools** for APK install helpers).
+Use the internal `/dev` page (hidden from the public UI): fill `ADMIN_TOKEN` (Worker base URL is shown
+underneath — click **Change server** to edit it) and click **Pull from phone & push to server** to read
+Eyecon and TrueCaller keys over WebUSB and push both in one step. Use the secondary tabs below for
+**Stored keys** (disable/enable/remove), **Paste manually**, or **Phone tools** (APK helpers).
 Keys are stored in KV (encrypted if `ENCRYPTION_KEY` is set), not in D1; D1 stores only searched numbers and their results.
 
 For automation you can also use `curl`:
