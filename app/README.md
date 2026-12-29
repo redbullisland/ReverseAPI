@@ -110,19 +110,30 @@ them and click **Save settings** yourself.
    otherwise select the phone once in the Chrome/Edge picker. Per-step **pending / running / success
    / failed** statuses show what happened; **Retry connection**, **Retry Eyecon** and
    **Retry TrueCaller** repeat only the failed step.
-5. Once connected, each provider row offers **Install project APK**, **Choose APK…**, **Open app**,
-   and **Pull CID** / **Pull installationId**. **Install project APK** fetches the debuggable build
-   from `app/public/apks/` (`eyecon_debuggable.apk` / `truecaller_debuggable.apk`), pushes it to
+5. The **Phone tools** tab on `/dev` offers **Install project APK**, **Choose APK**, and **Open app**
+   per provider. **Install project APK** streams the debuggable build from the Worker
+   (`GET ${NEXT_PUBLIC_LOOKUP_API}/apks/<name>` backed by Cloudflare R2 bucket `callerid-apks`, or
+   local `/public/apks/<name>` when `NEXT_PUBLIC_LOOKUP_API` is unset), pushes it to
    `/data/local/tmp`, runs `pm install -r -d` (allowing the older debug build to downgrade a newer
-   stock build), cleans up, and launches the app with `am start -n`. If the installed app has a
-   different signature (`APK_REPLACE_REQUIRED`) or a stock build is not debuggable, the row shows
-   **Uninstall & install project APK**; it asks for confirmation because uninstalling clears that
-   app's data. Complete registration on the phone (TrueCaller also needs sign-in and one search),
-   then click the row's **Pull** button. Only install APKs you trust.
+   stock build), cleans up, and launches the app. If the installed app has a different signature
+   (`APK_REPLACE_REQUIRED`), **Uninstall existing … & reinstall** appears; it asks for confirmation
+   because uninstalling clears that app's data. Complete registration on the phone (TrueCaller also
+   needs sign-in and one search), then click **Pull from phone & push to server** again. Only install
+   APKs you trust.
 
-`app/public/apks/*.apk` is gitignored via `*.apk`; copy the rebuilt debug APKs there locally. If a
-project APK is missing, the row reports `APK_NOT_FOUND` and **Choose APK…** still works. The rebuild
-recipes are in `HANDOFF.md` and `truecaller_research/AUTH_AND_TESTING_FINDINGS.md` §4.
+APKs live in **Cloudflare R2** (`callerid-apks`, keys `apks/eyecon_debuggable.apk` and
+`apks/truecaller_debuggable.apk`) because they exceed Pages' 25 MiB per-file limit (71 MiB and 113 MiB).
+`public/apks/*.apk` is gitignored via `*.apk`; local copies stay on disk only and are excluded from
+Pages deployments. To upload or update the R2 objects:
+
+```bash
+# from app/ (enable R2 in the Cloudflare dashboard once first)
+npx wrangler r2 bucket create callerid-apks
+npx wrangler r2 object put callerid-apks/apks/eyecon_debuggable.apk --file=public/apks/eyecon_debuggable.apk --remote --content-type application/vnd.android.package-archive
+npx wrangler r2 object put callerid-apks/apks/truecaller_debuggable.apk --file=public/apks/truecaller_debuggable.apk --remote --content-type application/vnd.android.package-archive
+```
+
+The rebuild recipes are in `HANDOFF.md` and `truecaller_research/AUTH_AND_TESTING_FINDINGS.md` §4.
 
 **Playwright / Puppeteer verification (2026-12-23)** — driving system Chrome 159 headful with
 `playwright-core` works end-to-end, but Playwright/CDP cannot click the native WebUSB chooser and

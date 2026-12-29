@@ -17,7 +17,8 @@ const steps = [
         >
           Android SDK Platform Tools
         </a>
-        . Use Chrome or Edge on a real desktop browser window at <code>http://localhost:3000</code>.
+        . Use Chrome or Edge on a real desktop browser window at{' '}
+        <code>https://callerid-lookup.pages.dev/dev</code> (or <code>http://localhost:3000/dev</code>).
         The embedded OpenCode browser exposes WebUSB but its native device picker did not appear
         during testing. Playwright/Puppeteer can drive system Chrome, but CDP cannot click the native
         picker either; use the picker workaround below for automation.
@@ -41,7 +42,7 @@ const steps = [
         Plug the phone in with USB and unlock its screen. Accept the{' '}
         <strong>&ldquo;Allow USB debugging?&rdquo;</strong> RSA prompt. This is the point where the
         device should be connected — after Platform Tools and USB debugging are ready, and with the
-        /dev Settings page open.
+        <strong>/dev</strong> page open.
       </>
     ),
   },
@@ -49,12 +50,12 @@ const steps = [
     title: 'Run the browser import',
     body: (
       <>
-        Open <strong>/dev</strong>, enter your <strong>ADMIN_TOKEN</strong> (and check the{' '}
-        <strong>Server (Worker) URL</strong> if needed), then click{' '}
+        Open <strong>/dev</strong>, enter your <strong>ADMIN_TOKEN</strong> (the Worker URL is already
+        filled in; click <strong>Change server</strong> only to override it), then click{' '}
         <strong>Pull from phone &amp; push to server</strong>. Select your phone once in the Chrome/Edge
         picker if prompted. Both keys are read over USB and pushed straight to the server key pool — no
-        manual copy/paste or extra buttons needed. To paste a key yourself instead, expand{' '}
-        <strong>Paste manually</strong>.
+        manual copy/paste or extra buttons needed. To paste a key yourself instead, open the{' '}
+        <strong>Paste manually</strong> tab.
       </>
     ),
   },
@@ -62,14 +63,15 @@ const steps = [
     title: 'Install or open a provider app',
     body: (
       <>
-        While USB is connected, each provider row offers <strong>Install project APK</strong>,{' '}
-        <strong>Choose APK…</strong>, <strong>Open app</strong>, and <strong>Pull CID</strong> /{' '}
-        <strong>Pull installationId</strong>. <strong>Install project APK</strong> loads the
-        debuggable build from <code>app/public/apks/</code>, pushes it over WebUSB, runs{' '}
-        <code>pm install -r -d</code>, and opens it on the phone with <code>am start</code>. A stock
-        build signed with a different key is refused; use <strong>Uninstall &amp; install project APK</strong>{' '}
-        after confirming (this clears that app&rsquo;s data). Complete registration on the phone
-        (TrueCaller also needs sign-in and one search), then click the row&rsquo;s Pull button.
+        Open the <strong>Phone tools</strong> tab on <strong>/dev</strong> and connect to the phone via{' '}
+        <strong>Pull from phone &amp; push to server</strong>. Each provider row offers{' '}
+        <strong>Install project APK</strong>, <strong>Choose APK</strong>, and <strong>Open app</strong>.{' '}
+        <strong>Install project APK</strong> streams the debuggable build from the server&rsquo;s APK
+        storage (Cloudflare R2), pushes it over WebUSB, runs <code>pm install -r -d</code>, and opens
+        it on the phone. If the installed app was signed with a different key, a{' '}
+        <strong>Uninstall existing … &amp; reinstall</strong> button appears (confirming clears that
+        app&rsquo;s data). Complete registration on the phone (TrueCaller also needs sign-in and one
+        search), then run <strong>Pull from phone &amp; push to server</strong> at the top again.
       </>
     ),
   },

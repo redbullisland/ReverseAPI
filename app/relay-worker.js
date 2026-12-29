@@ -11,9 +11,12 @@
  *     - POST   /admin/keys/:provider/:id/disable
  *     - POST   /admin/keys/:provider/:id/enable
  *     - DELETE /admin/keys/:provider/:id
- *  3) Legacy CORS relay (backward compat): GET /?url=...
+ *  3) Debuggable APK downloads (streamed from R2, with HTTP Range support):
+ *     - GET|HEAD /apks/:name  (eyecon_debuggable.apk | truecaller_debuggable.apk)
+ *  4) Legacy CORS relay (backward compat): GET /?url=...
  *
- * Bindings: DB (D1), KEYS_KV (KV). Secrets: ADMIN_TOKEN, (optional) ENCRYPTION_KEY.
+ * Bindings: DB (D1), KEYS_KV (KV), APKS_BUCKET (R2, optional).
+ * Secrets: ADMIN_TOKEN, (optional) ENCRYPTION_KEY.
  */
 
 const UPSTREAM_HOSTS = new Set([
@@ -43,6 +46,14 @@ export default {
       }
       if (url.pathname === '/health') {
         return json({ ok: true, db: Boolean(env.DB), kv: Boolean(env.KEYS_KV) }, 200, cors);
+      }
+
+      const apkMatch = url.pathname.match(/^\/apks\/([a-zA-Z0-9_.-]+\.apk)$/);
+      if (apkMatch) {
+        if (request.method !== 'GET' && request.method !== 'HEAD') {
+          return json({ error: 'GET or HEAD only' }, 405, cors);
+        }
+        return await handleApk(request, env, cors, apkMatch[1]);
       }
 
       const lookupMatch = url.pathname.match(/^\/lookup\/(eyecon|truecaller)$/);
@@ -140,6 +151,52 @@ async function handleRelay(request, url, cors) {
   } catch (error) {
     return text(`Upstream failed: ${error.message}`, 502, cors);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Debuggable APK downloads from R2 (streamed, never buffered in Worker memory)
+// ---------------------------------------------------------------------------
+const APK_FILES = new Set(['eyecon_debuggable.apk', 'truecaller_debuggable.apk']);
+
+async function handleApk(request, env, cors, name) {
+  if (!APK_FILES.has(name)) return json({ error: 'Unknown APK' }, 404, cors);
+  if (!env.APKS_BUCKET) return json({ error: 'APK storage (R2) is not configured' }, 503, cors);
+
+  const key = `apks/${name}`;
+  if (request.method === 'HEAD') {
+    const head = await env.APKS_BUCKET.head(key);
+    if (!head) return json({ error: `${name} not found` }, 404, cors);
+    const headers = new Headers(cors);
+    headers.set('Content-Type', 'application/vnd.android.package-archive');
+    headers.set('Content-Length', String(head.size));
+    headers.set('Accept-Ranges', 'bytes');
+    headers.set('ETag', head.httpEtag);
+    headers.set('Cache-Control', 'public, max-age=3600');
+    return new Response(null, { status: 200, headers });
+  }
+
+  const rangeHeader = request.headers.get('Range');
+  const object = await env.APKS_BUCKET.get(key, rangeHeader ? { range: request.headers } : undefined);
+  if (!object) return json({ error: `${name} not found` }, 404, cors);
+
+  const headers = new Headers(cors);
+  headers.set('Content-Type', 'application/vnd.android.package-archive');
+  headers.set('Content-Disposition', `attachment; filename="${name}"`);
+  headers.set('Accept-Ranges', 'bytes');
+  headers.set('ETag', object.httpEtag);
+  headers.set('Cache-Control', 'public, max-age=3600');
+
+  let status = 200;
+  if (rangeHeader && object.range) {
+    const offset = object.range.offset || 0;
+    const length = object.range.length ?? object.size - offset;
+    headers.set('Content-Range', `bytes ${offset}-${offset + length - 1}/${object.size}`);
+    headers.set('Content-Length', String(length));
+    status = 206;
+  } else {
+    headers.set('Content-Length', String(object.size));
+  }
+  return new Response(object.body, { status, headers });
 }
 
 // ---------------------------------------------------------------------------

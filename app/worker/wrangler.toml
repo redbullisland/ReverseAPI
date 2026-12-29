@@ -9,15 +9,23 @@ compatibility_date = "2024-12-01"
 # (optional) wrangler secret put ENCRYPTION_KEY   # base64-encoded 32-byte key
 
 [vars]
-ALLOWED_ORIGINS = "https://callerid-lookup.pages.dev,http://localhost:3000,http://127.0.0.1:3000"
+ALLOWED_ORIGINS = "https://callerid-lookup.pages.dev,https://callerid.i-track.xyz,http://localhost:3000,http://127.0.0.1:3000"
 EYECON_CACHE_TTL_MS = "604800000"   # 7 days
 TRUECALLER_CACHE_TTL_MS = "86400000" # 24 hours
 
 [[d1_databases]]
 binding = "DB"
 database_name = "callerid-cache"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "1299b0cd-5859-46f0-9a15-8f57d5e018eb"
 
 [[kv_namespaces]]
 binding = "KEYS_KV"
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
+id = "0005a75a856d43f383d0cdb7ee4d108e"
+
+# Enable R2 once in the Cloudflare Dashboard, then:
+#   wrangler r2 bucket create callerid-apks
+#   wrangler r2 object put callerid-apks/apks/eyecon_debuggable.apk --file=public/apks/eyecon_debuggable.apk --remote
+#   wrangler r2 object put callerid-apks/apks/truecaller_debuggable.apk --file=public/apks/truecaller_debuggable.apk --remote
+[[r2_buckets]]
+binding = "APKS_BUCKET"
+bucket_name = "callerid-apks"

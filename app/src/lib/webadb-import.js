@@ -1,6 +1,9 @@
 // Experimental, browser-only ADB import via WebUSB (Tango ADB).
-// No server, no network calls, no telemetry, no APK patching, no privilege bypass.
+// Streams the debuggable APK over HTTP (Worker R2 endpoint when configured, or
+// local /public/apks fallback), then pushes it over USB. No APK patching.
 // This module never saves settings: callers fill the existing draft fields only.
+
+import { getLookupApiBase } from './lookup-api';
 
 const EYECON_PACKAGE = 'com.eyecon.global';
 const TRUECALLER_PACKAGE = 'com.truecaller';
@@ -252,21 +255,23 @@ function withProgress(stream, total, onProgress) {
   );
 }
 
-/** Fetch the debuggable APK built from the project tree into app/public/apks/. */
+/** Fetch the debuggable APK from the Worker (R2/CDN) or local /apks/ fallback. */
 export async function fetchProjectApk(key) {
   const app = USB_APPS[key];
   if (!app) fail('UNKNOWN_PROVIDER', `Unknown provider: ${key}`);
+  const base = getLookupApiBase();
+  const url = base ? `${base}${app.apkPath}` : app.apkPath;
   let response;
   try {
-    response = await fetch(app.apkPath, { cache: 'no-store' });
+    response = await fetch(url, { cache: 'default' });
   } catch (error) {
-    fail('APK_NOT_FOUND', `Could not fetch ${app.apkPath}: ${String(error?.message || error)}`);
+    fail('APK_NOT_FOUND', `Could not fetch ${app.apkName}: ${String(error?.message || error)}`);
   }
   const contentType = String(response.headers.get('content-type') || '');
   if (!response.ok || !response.body || /text\/html|application\/json/i.test(contentType)) {
     fail(
       'APK_NOT_FOUND',
-      `Project APK was not found at ${app.apkPath} (HTTP ${response.status}). Build it into app/public/apks/${app.apkName} or choose a file.`
+      `Project APK was not found at ${url} (HTTP ${response.status}). Use Choose APK to select a local .apk file.`
     );
   }
   return {

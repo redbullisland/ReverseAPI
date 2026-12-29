@@ -17,6 +17,10 @@ only the number/mode, and the Worker injects the key server-side.
     inside your Cloudflare account (never in source code or the browser).
   - Pool entries track `status` (`active`/`dead`/`disabled`), `expiresAt` (TrueCaller, default
     +72h from add time), `failCount`, `cooldownUntil`, `lastUsed`, `note`, `metadata`, `createdAt`.
+- **R2 (`APKS_BUCKET` binding)** — debuggable APK downloads (`apks/eyecon_debuggable.apk`,
+  `apks/truecaller_debuggable.apk`), streamed through `/apks/:name` with HTTP Range support and CORS
+  headers so `/dev` → **Phone tools** → **Install project APK** works from the deployed web app
+  (bypassing Pages' 25 MiB per-file limit). Only those two filenames are served.
 
 ## Endpoints
 
@@ -28,6 +32,7 @@ only the number/mode, and the Worker injects the key server-side.
 | POST | `/admin/keys/:provider` | `Bearer $ADMIN_TOKEN` | Add key: `{cid}` or `{installationId, expiresAt?}` plus `note`/`metadata` |
 | POST | `/admin/keys/:provider/:id/disable` · `/enable` | `Bearer $ADMIN_TOKEN` | Enable/disable a key |
 | DELETE | `/admin/keys/:provider/:id` | `Bearer $ADMIN_TOKEN` | Remove a key from the pool |
+| GET / HEAD | `/apks/eyecon_debuggable.apk` · `/apks/truecaller_debuggable.apk` | none | Stream APK from R2 (`Accept-Ranges: bytes`) |
 | GET | `/ ?url=...` (legacy) | none | Backward-compatible CORS relay (host allowlisted) |
 
 `/admin/*` never returns full secrets. `/lookup/*` responses include `source: "cache" | "live"`,
@@ -92,6 +97,11 @@ npx wrangler d1 execute callerid-cache --remote --file=worker/schema.sql
 # 2. Create KV namespace for keys
 npx wrangler kv namespace create KEYS_KV
 # copy the printed id into worker/wrangler.toml
+
+# 2b. Create R2 bucket for debuggable APKs (enable R2 in dashboard once first)
+npx wrangler r2 bucket create callerid-apks --config worker/wrangler.toml
+npx wrangler r2 object put callerid-apks/apks/eyecon_debuggable.apk --file=public/apks/eyecon_debuggable.apk --remote --content-type application/vnd.android.package-archive
+npx wrangler r2 object put callerid-apks/apks/truecaller_debuggable.apk --file=public/apks/truecaller_debuggable.apk --remote --content-type application/vnd.android.package-archive
 
 # 3. Secrets
 npx wrangler secret put ADMIN_TOKEN --config worker/wrangler.toml
