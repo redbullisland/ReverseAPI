@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Eye, EyeOff, Phone, Usb, RefreshCw, Loader2, Check, X, Info } from 'lucide-react';
+import { Eye, EyeOff, Phone, Usb, RefreshCw, Loader2, Check, X, Info, Lock } from 'lucide-react';
 import {
   USB_APPS, isWebUsbAvailable, preloadUsbLibraries, connectUsbDevice, disconnectUsbSession,
   readEyeconViaUsb, readTrueCallerViaUsb, fetchProjectApk, installApkViaUsb, launchAppViaUsb,
@@ -13,10 +13,10 @@ const PROVIDERS = ['eyecon', 'truecaller'];
 const FIELD = { eyecon: 'cid', truecaller: 'installationId' };
 const NAME = { eyecon: 'Eyecon', truecaller: 'TrueCaller' };
 
-const btn = 'inline-flex h-10 items-center justify-center gap-2 rounded-none border px-4 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#004AC6] disabled:cursor-not-allowed disabled:opacity-40';
-const primary = `${btn} border-[#004AC6] bg-[#004AC6] text-white hover:bg-[#003a9c]`;
-const quiet = `${btn} border-slate-300 bg-white text-[#0B1C30] hover:bg-slate-50`;
-const input = 'h-10 w-full rounded-none border border-slate-300 bg-white px-3 font-mono text-sm text-[#0B1C30] focus:border-[#004AC6] focus:outline-none';
+const primary = 'btn btn-primary';
+const quiet = 'btn btn-secondary';
+const compact = 'btn btn-secondary btn-compact';
+const inputCls = 'control font-mono text-[13px]';
 
 const fmt = (ms) => new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -28,11 +28,11 @@ function keyState(k) {
 }
 
 const BADGE = {
-  Active: 'bg-green-100 text-green-800',
+  Active: 'bg-success-container text-success',
   Cooldown: 'bg-amber-100 text-amber-800',
-  Expired: 'bg-red-100 text-[#93000A]',
-  Dead: 'bg-red-100 text-[#93000A]',
-  Disabled: 'bg-slate-200 text-slate-700',
+  Expired: 'bg-error-container text-error-ink',
+  Dead: 'bg-error-container text-error-ink',
+  Disabled: 'bg-muted text-muted-foreground',
 };
 
 function SecretInput({ label, value, onChange, ...rest }) {
@@ -41,9 +41,9 @@ function SecretInput({ label, value, onChange, ...rest }) {
     <div className="relative min-w-0 flex-1">
       <input {...rest} aria-label={label} placeholder={label} type={show ? 'text' : 'password'}
         value={value} onChange={(e) => onChange(e.target.value)} autoComplete="off" spellCheck={false}
-        className={input} style={{ paddingRight: '2.5rem' }} />
+        className={`${inputCls} pr-10`} />
       <button type="button" onClick={() => setShow(!show)} aria-label={`${show ? 'Hide' : 'Show'} ${label}`}
-        className="absolute right-0 top-0 flex h-10 w-10 items-center justify-center text-slate-500 hover:text-[#0B1C30]">
+        className="absolute right-0 top-0 flex h-10 w-10 items-center justify-center text-muted-foreground hover:text-foreground">
         {show ? <EyeOff size={16} /> : <Eye size={16} />}
       </button>
     </div>
@@ -53,18 +53,18 @@ function SecretInput({ label, value, onChange, ...rest }) {
 function Status({ s }) {
   if (!s) return null;
   const Icon = { busy: Loader2, ok: Check, info: Info, error: X }[s.type];
-  const color = { busy: 'text-[#004AC6]', ok: 'text-green-700', info: 'text-slate-700', error: 'text-[#93000A]' }[s.type];
+  const color = { busy: 'text-brand-blue', ok: 'text-success', info: 'text-muted-foreground', error: 'text-error-ink' }[s.type];
   return (
-    <div role="status" className={`mt-3 text-sm ${color}`}>
+    <div role="status" className={`mt-3 text-[13px] ${color}`}>
       <p className="flex items-start gap-2 break-words">
-        <Icon size={16} className={`mt-0.5 shrink-0 ${s.type === 'busy' ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+        <Icon size={15} className={`mt-0.5 shrink-0 ${s.type === 'busy' ? 'animate-spin motion-reduce:animate-none' : ''}`} />
         <span className="min-w-0">{s.text}</span>
       </p>
       {s.text.includes('USB_DRIVER_BUSY') && (
-        <p className="mt-2 text-[#0B1C30]">Run <code className="bg-slate-100 px-1.5 py-0.5">taskkill /F /IM adb.exe</code>, then retry.</p>
+        <p className="mt-2 text-foreground">Run <code className="bg-muted px-1.5 py-0.5">taskkill /F /IM adb.exe</code>, then retry.</p>
       )}
       {s.text.includes('NOT_INSTALLED') && s.store && (
-        <a href={s.store} target="_blank" rel="noreferrer" className="mt-2 inline-block font-medium text-[#004AC6] underline">Get it on Play Store</a>
+        <a href={s.store} target="_blank" rel="noreferrer" className="mt-2 inline-block font-medium text-brand-blue underline">Get it on Play Store</a>
       )}
     </div>
   );
@@ -76,6 +76,80 @@ const usbError = (e, key) => ({
   store: key && `https://play.google.com/store/apps/details?id=${USB_APPS[key].packageName}`,
 });
 
+function AccessNote({ onOpen, text }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+      <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
+        <Lock size={15} className="shrink-0" />
+        {text}
+      </p>
+      <button type="button" onClick={onOpen} className={quiet}>Add admin token</button>
+    </div>
+  );
+}
+
+function ServerAccessDialog({ open, onClose, token, setToken, url, setUrl, editUrl, setEditUrl, base, ready, busy }) {
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div role="dialog" aria-modal="true" aria-labelledby="server-access-title" className="ui-panel w-full max-w-lg bg-card shadow-lg">
+        <header className="ui-panel-header flex items-center justify-between gap-3">
+          <h2 id="server-access-title" className="font-heading text-[18px] font-semibold leading-6 text-foreground">Server access</h2>
+          <button type="button" onClick={onClose} aria-label="Close"
+            className="flex size-8 items-center justify-center text-muted-foreground hover:text-foreground">
+            <X size={16} />
+          </button>
+        </header>
+
+        <div className="space-y-4 p-5">
+          <p className="text-[12px] leading-5 text-muted-foreground">
+            The admin token stays in this page&apos;s memory only. It is sent to your worker for key management and must be entered again after a reload.
+          </p>
+          <div>
+            <label htmlFor="token" className="field-label">Admin token</label>
+            <SecretInput id="token" label="ADMIN_TOKEN" value={token} onChange={setToken} disabled={Boolean(busy)} autoFocus />
+          </div>
+          <div>
+            <label htmlFor="worker-url" className="field-label">Worker URL</label>
+            {editUrl ? (
+              <div className="flex gap-2">
+                <input id="worker-url" aria-label="Worker URL" placeholder="https://your-worker.workers.dev" value={url}
+                  onChange={(e) => setUrl(e.target.value)} disabled={Boolean(busy)} className={inputCls} />
+                <button type="button" onClick={() => setEditUrl(!editUrl)} className={quiet}>Save</button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-3">
+                <span className="min-w-0 flex-1 truncate border border-border bg-muted/40 px-3 py-2 font-mono text-[13px] text-muted-foreground">
+                  {base || 'Not set'}
+                </span>
+                <button type="button" onClick={() => setEditUrl(!editUrl)} className={quiet}>Change</button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <footer className="flex items-center justify-between gap-3 border-t border-border px-5 py-3">
+          <span className="flex items-center gap-2 text-[12px] text-muted-foreground">
+            <span className={`size-1.5 ${ready ? 'bg-success' : 'bg-slate-400'}`} />
+            {ready ? 'Token set' : 'Token needed for server keys'}
+          </span>
+          <button type="button" onClick={onClose} className={primary}>Done</button>
+        </footer>
+      </div>
+    </div>
+  );
+}
+
 export default function DevPage() {
   const [token, setToken] = useState('');
   const [url, setUrl] = useState(process.env.NEXT_PUBLIC_LOOKUP_API || '');
@@ -86,6 +160,7 @@ export default function DevPage() {
   const [busy, setBusy] = useState('');
   const [tab, setTab] = useState('keys');
   const [confirmId, setConfirmId] = useState('');
+  const [accessOpen, setAccessOpen] = useState(false);
   const [usbOk, setUsbOk] = useState(true);
   const session = useRef(null);
   const seq = useRef({});
@@ -237,136 +312,142 @@ export default function DevPage() {
   }
 
   function health(p) {
-    if (!ready) return { text: 'Needs ADMIN_TOKEN', tone: 'text-slate-500' };
+    if (!ready) return { text: 'Needs ADMIN_TOKEN', tone: 'text-muted-foreground' };
     const data = pool[p];
-    if (!data) return { text: 'Checking server', tone: 'text-slate-500' };
-    if (data.error) return { text: 'Server check failed', sub: data.error, tone: 'text-[#93000A]' };
+    if (!data) return { text: 'Checking server', tone: 'text-muted-foreground' };
+    if (data.error) return { text: 'Server check failed', sub: data.error, tone: 'text-error-ink' };
     const active = data.keys.filter((k) => keyState(k) === 'Active');
-    if (!active.length) return { text: 'No active key on server', tone: 'text-[#93000A]' };
+    if (!active.length) return { text: 'No active key on server', tone: 'text-error-ink' };
     const expiries = active.map((k) => k.expiresAt).filter(Boolean);
     const nextExpiry = expiries.length ? Math.min(...expiries) : 0;
     return {
       text: `${active.length} active on server`,
       sub: p === 'truecaller' && nextExpiry ? `Next expiry ${fmt(nextExpiry)}` : '',
-      tone: 'text-green-700',
+      tone: 'text-success',
     };
   }
 
   const usbDisabled = Boolean(busy) || !usbOk;
+  const TABS = [['keys', 'Stored keys'], ['manual', 'Paste manually'], ['tools', 'Phone tools']];
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0B1C30]">
-      <header className="border-b border-slate-300 bg-white">
-        <div className="mx-auto max-w-3xl px-4 py-4">
-          <Link href="/" className="inline-flex items-center gap-3 text-base font-semibold">
-            <span className="flex h-9 w-9 items-center justify-center bg-[#0B1C30] text-white"><Phone size={18} /></span>
-            Caller ID Lookup
+    <div className="flex min-h-screen flex-col">
+      <header className="w-full border-b border-border bg-card">
+        <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-4 px-6 py-4">
+          <Link href="/" className="flex min-w-0 items-center gap-3">
+            <span className="flex size-9 shrink-0 items-center justify-center bg-brand-dark text-white">
+              <Phone className="size-[18px]" aria-hidden="true" />
+            </span>
+            <span className="truncate font-heading text-[18px] font-semibold tracking-[-0.15px] text-foreground">
+              Caller ID Lookup
+            </span>
           </Link>
+          <button type="button" onClick={() => setAccessOpen(true)} className={compact}>
+            <Lock size={13} aria-hidden="true" />
+            <span className="hidden sm:inline">{ready ? 'Token set' : 'Server access'}</span>
+            <span className={`size-1.5 ${ready ? 'bg-success' : 'bg-slate-400'}`} />
+            <span className="sr-only sm:hidden">{ready ? 'Token set' : 'Server access'}</span>
+          </button>
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl space-y-6 px-4 py-6">
-        <div>
-          <div className="flex items-center gap-3">
-            <label className="shrink-0 text-sm font-semibold" htmlFor="token">ADMIN_TOKEN</label>
-            <SecretInput id="token" label="ADMIN_TOKEN" value={token} onChange={setToken} disabled={Boolean(busy)} autoFocus />
-          </div>
-          <div className="mt-2 flex items-center justify-end gap-2 text-sm text-slate-600">
-            {editUrl ? (
-              <input aria-label="Worker URL" placeholder="Worker URL" value={url} onChange={(e) => setUrl(e.target.value)}
-                disabled={Boolean(busy)} className={`${input} max-w-sm`} />
-            ) : (
-              <span className="min-w-0 truncate">{base}</span>
-            )}
-            <button type="button" onClick={() => setEditUrl(!editUrl)} className="shrink-0 font-medium text-[#004AC6] hover:underline">
-              {editUrl ? 'Done' : 'Change server'}
+      <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-5 px-6 pt-6 pb-12">
+        <nav className="inline-flex w-full border border-border bg-card sm:w-auto sm:self-start" role="tablist" aria-label="Dev tools">
+          {TABS.map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+              className={`h-10 flex-1 px-4 text-sm font-medium sm:flex-none sm:px-6 ${
+                tab === id ? 'bg-brand-blue text-white' : 'bg-card text-foreground hover:bg-muted'
+              }`}>
+              {label}
             </button>
-          </div>
-        </div>
+          ))}
+        </nav>
 
-        <section className="border border-slate-300 bg-white">
-          <div className="p-5">
-            <button type="button" onClick={pullAndPush} disabled={usbDisabled || !ready} className={`${primary} w-full text-base`} style={{ height: '4rem' }}>
-              {busy === 'pull' ? <Loader2 size={20} className="animate-spin motion-reduce:animate-none" /> : <Usb size={20} />}
-              Pull from phone &amp; push to server
-            </button>
-            {!usbOk && <p className="mt-3 text-sm text-[#93000A]">WebUSB unavailable. Use Chrome or Edge on HTTPS or localhost.</p>}
-            <Status s={status.phone} />
-          </div>
-          <div className="grid border-t border-slate-300 sm:grid-cols-2 sm:divide-x sm:divide-slate-300">
-            {PROVIDERS.map((p) => {
-              const h = health(p);
-              return (
-                <div key={p} className="min-w-0 border-b border-slate-200 p-5 sm:border-b-0">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-medium text-slate-600">{NAME[p]}</h2>
-                    <button type="button" onClick={() => loadPool(p)} disabled={!ready} aria-label={`Refresh ${NAME[p]}`}
-                      className="p-1 text-slate-500 hover:text-[#0B1C30] disabled:opacity-40"><RefreshCw size={14} /></button>
-                  </div>
-                  <p className={`mt-1 text-lg font-semibold ${h.tone}`}>{h.text}</p>
-                  {h.sub && <p className="text-sm text-slate-600">{h.sub}</p>}
-                  <Status s={status[p]} />
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        <section className="pt-4">
-          <nav className="flex gap-6 border-b border-slate-300">
-            {[['keys', 'Stored keys'], ['manual', 'Paste manually'], ['tools', 'Phone tools']].map(([id, label]) => (
-              <button key={id} type="button" onClick={() => setTab(id)} aria-pressed={tab === id}
-                className={`-mb-px border-b-2 pb-2 text-sm font-medium ${tab === id ? 'border-[#0B1C30]' : 'border-transparent text-slate-500 hover:text-[#0B1C30]'}`}>
-                {label}
+        {tab === 'keys' && (
+          <section className="ui-panel">
+            <header className="ui-panel-header flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-heading text-[18px] font-semibold leading-6 text-foreground">Stored keys</h2>
+                <p className="text-[12px] leading-4 text-muted-foreground">Keys held by your worker for each provider</p>
+              </div>
+              <button type="button" onClick={refresh} disabled={!ready} aria-label="Refresh keys"
+                className="flex size-8 items-center justify-center border border-border bg-card text-muted-foreground hover:text-foreground disabled:opacity-40">
+                <RefreshCw size={14} />
               </button>
-            ))}
-          </nav>
+            </header>
 
-          {tab === 'keys' && (
-            <div className="space-y-5 pt-4">
-              {!ready ? <p className="text-sm text-slate-600">Needs ADMIN_TOKEN</p> : PROVIDERS.map((p) => (
-                <div key={p}>
-                  <h3 className="mb-2 text-sm font-semibold">{NAME[p]}</h3>
-                  {!pool[p]?.keys?.length ? (
-                    <p className="text-sm text-slate-600">{pool[p]?.error || (pool[p] ? 'No stored keys' : 'Loading')}</p>
-                  ) : (
-                    <ul className="divide-y divide-slate-200 border border-slate-300 bg-white">
-                      {pool[p].keys.map((k) => {
-                        const state = keyState(k);
-                        const off = k.status !== 'active';
-                        return (
-                          <li key={k.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
-                            <span className="w-20 shrink-0 font-mono">{k.tail}</span>
-                            <span className={`w-20 py-0.5 text-center text-xs font-semibold ${BADGE[state]}`}>{state}</span>
-                            <span className="min-w-0 flex-1 truncate text-slate-600">
-                              {k.note}{p === 'truecaller' && k.expiresAt ? `${k.note ? ', ' : ''}expires ${fmt(k.expiresAt)}` : ''}
-                            </span>
-                            <button type="button" disabled={Boolean(busy)} onClick={() => manageKey(p, k, off ? 'enable' : 'disable')}
-                              className="font-medium text-[#004AC6] hover:underline disabled:opacity-40">{off ? 'Enable' : 'Disable'}</button>
-                            <button type="button" disabled={Boolean(busy)} onBlur={() => setConfirmId('')}
-                              onClick={() => (confirmId === k.id ? manageKey(p, k, 'remove') : setConfirmId(k.id))}
-                              className="font-medium text-[#93000A] hover:underline disabled:opacity-40">
-                              {confirmId === k.id ? 'Confirm remove' : 'Remove'}
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
+            {!ready ? (
+              <AccessNote onOpen={() => setAccessOpen(true)} text="Add the admin token to load and manage server keys." />
+            ) : (
+              <div className="grid divide-y divide-border sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+                {PROVIDERS.map((p) => {
+                  const h = health(p);
+                  const data = pool[p];
+                  return (
+                    <div key={p} className="min-w-0">
+                      <div className="p-5">
+                        <h3 className="kicker">{NAME[p]}</h3>
+                        <p className={`mt-1 text-[17px] font-semibold leading-6 ${h.tone}`}>{h.text}</p>
+                        {h.sub && <p className="text-[12px] text-muted-foreground">{h.sub}</p>}
+                        <Status s={status[p]} />
+                      </div>
 
-          {tab === 'manual' && (
-            <div className="space-y-4 pt-4">
+                      {!data?.keys?.length ? (
+                        <p className="border-t border-border px-5 py-4 text-[13px] text-muted-foreground">
+                          {data?.error || (data ? 'No stored keys' : 'Loading')}
+                        </p>
+                      ) : (
+                        <ul className="divide-y divide-border border-t border-border">
+                          {data.keys.map((k) => {
+                            const state = keyState(k);
+                            const off = k.status !== 'active';
+                            return (
+                              <li key={k.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5 text-[13px]">
+                                <span className="w-16 shrink-0 font-mono text-[12px]">{k.tail}</span>
+                                <span className={`w-[74px] shrink-0 py-0.5 text-center text-[11px] font-semibold uppercase tracking-[0.04em] ${BADGE[state]}`}>{state}</span>
+                                <span className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground">
+                                  {k.note}{p === 'truecaller' && k.expiresAt ? `${k.note ? ', ' : ''}expires ${fmt(k.expiresAt)}` : ''}
+                                </span>
+                                <button type="button" disabled={Boolean(busy)} onClick={() => manageKey(p, k, off ? 'enable' : 'disable')}
+                                  className="font-medium text-brand-blue hover:underline disabled:opacity-40">{off ? 'Enable' : 'Disable'}</button>
+                                <button type="button" disabled={Boolean(busy)} onBlur={() => setConfirmId('')}
+                                  onClick={() => (confirmId === k.id ? manageKey(p, k, 'remove') : setConfirmId(k.id))}
+                                  className="font-medium text-error-ink hover:underline disabled:opacity-40">
+                                  {confirmId === k.id ? 'Confirm remove' : 'Remove'}
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
+        {tab === 'manual' && (
+          <section className="ui-panel">
+            <header className="ui-panel-header">
+              <h2 className="font-heading text-[18px] font-semibold leading-6 text-foreground">Paste manually</h2>
+              <p className="text-[12px] leading-4 text-muted-foreground">Send a key straight to the worker pool</p>
+            </header>
+            {!ready && (
+              <div className="border-b border-border">
+                <AccessNote onOpen={() => setAccessOpen(true)} text="Add the admin token before pushing a key." />
+              </div>
+            )}
+            <div className="space-y-5 p-5">
               {PROVIDERS.map((p) => (
                 <div key={p}>
+                  <label className="field-label" htmlFor={`manual-${p}`}>{p === 'eyecon' ? 'Eyecon CID' : 'TrueCaller installationId'}</label>
                   <div className="flex gap-2">
-                    <SecretInput label={p === 'eyecon' ? 'Eyecon CID' : 'TrueCaller installationId'} value={manual[p]}
+                    <SecretInput id={`manual-${p}`} label={p === 'eyecon' ? 'Eyecon CID' : 'TrueCaller installationId'} value={manual[p]}
                       onChange={(v) => setManual((m) => ({ ...m, [p]: v }))} disabled={Boolean(busy)} />
                     <button type="button" onClick={() => sendManual(p)} disabled={!ready || Boolean(busy) || !manual[p].trim()} className={`${quiet} shrink-0`}>
-                      {busy === `manual-${p}` ? <Loader2 size={16} className="animate-spin" /> : null}
+                      {busy === `manual-${p}` ? <Loader2 size={15} className="animate-spin" /> : null}
                       Push
                     </button>
                   </div>
@@ -374,22 +455,41 @@ export default function DevPage() {
                 </div>
               ))}
             </div>
-          )}
+          </section>
+        )}
 
-          {tab === 'tools' && (
-            <div className="pt-4">
-              {PROVIDERS.map((p) => (
-                <div key={p} className="mb-3 flex flex-wrap items-center gap-2">
-                  <span className="w-24 text-sm font-semibold">{NAME[p]}</span>
-                  <button type="button" className={quiet} disabled={usbDisabled} onClick={() => tool(p, 'install')}>Install project APK</button>
-                  <label className={`${quiet} cursor-pointer focus-within:outline ${usbDisabled ? 'pointer-events-none opacity-40' : ''}`}>
-                    Choose APK
-                    <input type="file" accept=".apk" className="sr-only" disabled={usbDisabled}
-                      onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) tool(p, 'install', f); }} />
-                  </label>
-                  <button type="button" className={quiet} disabled={usbDisabled} onClick={() => tool(p, 'open')}>Open app</button>
-                </div>
-              ))}
+        {tab === 'tools' && (
+          <section className="ui-panel">
+            <header className="ui-panel-header flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-heading text-[18px] font-semibold leading-6 text-foreground">Phone tools</h2>
+                <p className="text-[12px] leading-4 text-muted-foreground">Read keys from a USB phone, or install the project APK</p>
+              </div>
+              <button type="button" onClick={pullAndPush} disabled={usbDisabled || !ready} className={primary}>
+                {busy === 'pull' ? <Loader2 size={15} className="animate-spin motion-reduce:animate-none" /> : <Usb size={15} />}
+                Pull from phone &amp; push to server
+              </button>
+            </header>
+
+            <div className="p-5">
+              {!usbOk && <p className="mb-3 text-[13px] text-error-ink">WebUSB unavailable. Use Chrome or Edge on HTTPS or localhost.</p>}
+              <Status s={status.phone} />
+
+              <div className="mt-4 space-y-3">
+                {PROVIDERS.map((p) => (
+                  <div key={p} className="flex flex-wrap items-center gap-2 border-t border-border pt-3 first:border-t-0 first:pt-0">
+                    <span className="w-24 text-sm font-semibold">{NAME[p]}</span>
+                    <button type="button" className={compact} disabled={usbDisabled} onClick={() => tool(p, 'install')}>Install project APK</button>
+                    <label className={`${compact} cursor-pointer focus-within:outline ${usbDisabled ? 'pointer-events-none opacity-40' : ''}`}>
+                      Choose APK
+                      <input type="file" accept=".apk" className="sr-only" disabled={usbDisabled}
+                        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) tool(p, 'install', f); }} />
+                    </label>
+                    <button type="button" className={compact} disabled={usbDisabled} onClick={() => tool(p, 'open')}>Open app</button>
+                  </div>
+                ))}
+              </div>
+
               <Status s={status.tools} />
               {status.tools?.text?.includes('APK_REPLACE_REQUIRED') && status.tools.provider && (
                 <button
@@ -406,14 +506,29 @@ export default function DevPage() {
                   Uninstall existing {NAME[status.tools.provider]} &amp; reinstall
                 </button>
               )}
-              <div className="mt-5 flex gap-5 text-sm font-medium text-[#004AC6]">
+
+              <div className="mt-5 flex gap-5 border-t border-border pt-4 text-[13px] font-medium text-brand-blue">
                 <Link href="/help" className="hover:underline">Setup guide</Link>
                 <a href="/import_credentials.py" download className="hover:underline">Download Python helper</a>
               </div>
             </div>
-          )}
-        </section>
+          </section>
+        )}
       </main>
+
+      <ServerAccessDialog
+        open={accessOpen}
+        onClose={() => setAccessOpen(false)}
+        token={token}
+        setToken={setToken}
+        url={url}
+        setUrl={setUrl}
+        editUrl={editUrl}
+        setEditUrl={setEditUrl}
+        base={base}
+        ready={ready}
+        busy={busy}
+      />
     </div>
   );
 }
