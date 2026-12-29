@@ -7,15 +7,13 @@ and calls Eyecon/TrueCaller with **server-held keys** from KV — keys never ent
 
 - **Public page `/`**: numbers, sources, mode, results only. No Help button, no Settings button,
   no secret fields, and it never writes to `localStorage` (so it cannot clobber `/dev` settings).
-- **Internal `/dev` page**: a tabbed **Settings page** (no modal dialog, no lookup UI, no header
-  buttons). A top bar holds `Worker base URL` and `ADMIN_TOKEN` (with show/hide eye button, memory only)
-  plus a **Check pool** button. Tabs follow the admin workflow:
-  - **Push keys** — Eyecon / TrueCaller key inputs (eye toggle) + per-key label/device metadata and
-    **Send key to server**, plus a live **Server key pool** table (status/tail/label/expiry,
-    disable/enable/reset/remove).
-  - **Pull from USB** — WebUSB ADB import with per-step status, APK install/pull buttons, and inline
-    **Send to server** for pulled keys.
-  - **Advanced** — relay / CORS proxy template (only non-secret pref saved to `localStorage`).
+- **Internal `/dev` page**: a minimal single-screen key pusher (no lookup UI, no tabs, no header
+  nav buttons; the `Caller ID Lookup` brand links back to `/`). Enter `ADMIN_TOKEN` (eye show/hide
+  toggle; `Server (Worker) URL` is prefilled from `NEXT_PUBLIC_LOOKUP_API`) and click **Pull from phone
+  & push to server** to read Eyecon CID + TrueCaller `installationId` over WebUSB and push both straight
+  to the server pool in one step. Live pool status for each provider shows underneath. Collapsed
+  sections hold **Paste manually**, **Server pool** (enable/disable/remove), and **Phone tools**
+  (APK install helpers, Python helper). Nothing is saved to `localStorage` by `/dev`.
   Neither `/dev` nor `/help` is linked from `/`.
 - **`/help` page**: a simple standalone credential-help guide (no navigation buttons).
 - When `NEXT_PUBLIC_LOOKUP_API` is unset, `/` falls back to direct browser lookups using keys
@@ -149,7 +147,7 @@ onboarding wizard had opened, so the pull copied it to the draft with a local ex
 sign-in plus one search are still required before a lookup is expected to work. Temp Playwright
 scripts were kept outside the repo in the opencode temp folder.
 
-A full guided page is available at **`/help`** (linked from the USB tab on `/dev`). It also
+A full guided page is available at **`/help`** (linked from **Phone tools** on `/dev`). It also
 records the verification result from 2026-11-26: `adb devices` listed the connected phone as
 authorized, the embedded OpenCode browser exposed `navigator.usb`, but its native WebUSB picker did
 not appear — so a real Chrome/Edge window is required for device selection. In a real browser,

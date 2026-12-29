@@ -61,12 +61,12 @@ Local processes running during this session:
    - local D1 schema applied from `worker/schema.sql`
 2. Next.js dev UI (`npm run dev`): **http://localhost:3000**
    - **`/`** — public UI (no Settings/Help, no keys).
-   - **`/dev`** — inline Settings page (WebUSB pull + **Send key to server**; use Worker URL
+   - **`/dev`** — one-click key page (WebUSB pull + auto-push to server pool; use Worker URL
      `http://127.0.0.1:8787` and `ADMIN_TOKEN` = `dev-admin-token`).
    - **`/help`** — credential help guide.
 
 Note: the Eyecon CID saved in `.env.local` is stale (Eyecon returns `401` even from your PC directly).
-Pull a fresh CID on `/dev` and click **Send key to server** for a live 200 Eyecon result that then
+Pull a fresh CID on `/dev` (auto-pushes to the pool) for a live 200 Eyecon result that then
 caches in D1.
 
 To restart manually later:
@@ -108,11 +108,10 @@ npx wrangler deploy --config worker/wrangler.toml
 
 ## Adding keys
 
-Use the internal `/dev` page (hidden from the public UI; tabbed Settings page): fill `ADMIN_TOKEN` in
-the top bar (Worker base URL defaults to `NEXT_PUBLIC_LOOKUP_API`), pull keys from Android via WebUSB on
-the **Pull from USB** tab or paste them on the **Push keys** tab, and click **Send to server** / **Send … to server**.
-Optional per-provider metadata: **Label / note** and **Device metadata**. The **Server key pool** table on
-**Push keys** lets you disable, enable/reset, or remove stored keys.
+Use the internal `/dev` page (hidden from the public UI): fill `ADMIN_TOKEN` (Worker base URL defaults
+to `NEXT_PUBLIC_LOOKUP_API`) and click **Pull from phone & push to server** to read Eyecon and TrueCaller
+keys over WebUSB and push both in one step. Or expand **Paste manually** to send a key yourself. Expand
+**Server pool** to disable, enable, or remove stored keys (expand **Phone tools** for APK install helpers).
 Keys are stored in KV (encrypted if `ENCRYPTION_KEY` is set), not in D1; D1 stores only searched numbers and their results.
 
 For automation you can also use `curl`:

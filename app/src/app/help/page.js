@@ -1,3 +1,4 @@
+import Link from 'next/link';
 export const metadata = {
   title: 'Android Credential Help · Caller ID Lookup',
 };
@@ -48,13 +49,12 @@ const steps = [
     title: 'Run the browser import',
     body: (
       <>
-        Open <strong>/dev</strong>, enter your <strong>Worker base URL</strong> and{' '}
-        <strong>ADMIN_TOKEN</strong> in the top bar, then open the <strong>Pull from USB</strong> tab and
-        click <strong>Connect &amp; read</strong>. If this browser profile already granted WebUSB access
-        to the phone, the app reuses it without showing a picker; otherwise select your phone once in the
-        Chrome/Edge picker. The app shows pending/running/success/failed for USB connection, Eyecon CID,
-        and TrueCaller installationId. Values stay in memory only — click <strong>Send to server</strong>{' '}
-        under each value (or use the <strong>Push keys</strong> tab) to save them to the server key pool.
+        Open <strong>/dev</strong>, enter your <strong>ADMIN_TOKEN</strong> (and check the{' '}
+        <strong>Server (Worker) URL</strong> if needed), then click{' '}
+        <strong>Pull from phone &amp; push to server</strong>. Select your phone once in the Chrome/Edge
+        picker if prompted. Both keys are read over USB and pushed straight to the server key pool — no
+        manual copy/paste or extra buttons needed. To paste a key yourself instead, expand{' '}
+        <strong>Paste manually</strong>.
       </>
     ),
   },
@@ -154,14 +154,14 @@ export default function HelpPage() {
     <div className="flex min-h-screen flex-col">
       <header className="w-full border-b border-border bg-card">
         <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-4 px-6 py-4">
-          <div className="flex min-w-0 items-center gap-3">
+          <Link href="/" className="flex min-w-0 items-center gap-3">
             <span className="flex size-9 shrink-0 items-center justify-center bg-brand-dark text-white">
               ?
             </span>
             <span className="truncate font-heading text-[18px] font-semibold tracking-[-0.15px] text-foreground">
-              Caller ID Lookup · Help
+              Caller ID Lookup
             </span>
-          </div>
+          </Link>
         </div>
       </header>
 
@@ -172,8 +172,9 @@ export default function HelpPage() {
             Get your keys from the device
           </h1>
           <p className="max-w-3xl text-[14px] leading-6 text-muted-foreground">
-            This internal page is only used to obtain provider keys. Open <strong>/dev</strong>, pull keys on the <strong>Pull from USB</strong> tab and click <strong>Send to server</strong> to save them to the server key pool. You can also paste them manually or use the
-            experimental browser USB import, or use the local helper. A stock, non-rooted,
+            This internal page is only used to obtain provider keys. Open <strong>/dev</strong>, enter <strong>ADMIN_TOKEN</strong>, and click{' '}
+            <strong>Pull from phone &amp; push to server</strong> to read keys over WebUSB and save them
+            straight to the server key pool. You can also expand <strong>Paste manually</strong> or use the local helper. A stock, non-rooted,
             non-debuggable phone cannot export either value — the helper only works with a device you
             own that is already debuggable or rooted.
           </p>
