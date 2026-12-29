@@ -7,10 +7,16 @@ and calls Eyecon/TrueCaller with **server-held keys** from KV — keys never ent
 
 - **Public page `/`**: numbers, sources, mode, results only. No Help button, no Settings button,
   no secret fields, and it never writes to `localStorage` (so it cannot clobber `/dev` settings).
-- **Internal `/dev` page**: a simple inline **Settings page** (no modal dialog, no lookup UI, no header
-  buttons). Contains **Server key pool (admin)** fields (`Worker base URL`, `ADMIN_TOKEN` in memory
-  only, key label / device metadata), paste-key inputs with a **Send key to server** button per
-  provider, WebUSB ADB import, and relay settings. Neither `/dev` nor `/help` is linked from `/`.
+- **Internal `/dev` page**: a tabbed **Settings page** (no modal dialog, no lookup UI, no header
+  buttons). A top bar holds `Worker base URL` and `ADMIN_TOKEN` (with show/hide eye button, memory only)
+  plus a **Check pool** button. Tabs follow the admin workflow:
+  - **Push keys** — Eyecon / TrueCaller key inputs (eye toggle) + per-key label/device metadata and
+    **Send key to server**, plus a live **Server key pool** table (status/tail/label/expiry,
+    disable/enable/reset/remove).
+  - **Pull from USB** — WebUSB ADB import with per-step status, APK install/pull buttons, and inline
+    **Send to server** for pulled keys.
+  - **Advanced** — relay / CORS proxy template (only non-secret pref saved to `localStorage`).
+  Neither `/dev` nor `/help` is linked from `/`.
 - **`/help` page**: a simple standalone credential-help guide (no navigation buttons).
 - When `NEXT_PUBLIC_LOOKUP_API` is unset, `/` falls back to direct browser lookups using keys
   held in memory for that session; `/dev` is still used to push keys to the server key pool.
@@ -143,7 +149,7 @@ onboarding wizard had opened, so the pull copied it to the draft with a local ex
 sign-in plus one search are still required before a lookup is expected to work. Temp Playwright
 scripts were kept outside the repo in the opencode temp folder.
 
-A full guided page is available at **`/help`** (linked from the ADB panel on `/dev`). It also
+A full guided page is available at **`/help`** (linked from the USB tab on `/dev`). It also
 records the verification result from 2026-11-26: `adb devices` listed the connected phone as
 authorized, the embedded OpenCode browser exposed `navigator.usb`, but its native WebUSB picker did
 not appear — so a real Chrome/Edge window is required for device selection. In a real browser,

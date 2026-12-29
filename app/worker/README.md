@@ -108,9 +108,11 @@ npx wrangler deploy --config worker/wrangler.toml
 
 ## Adding keys
 
-Use the internal `/dev` page (hidden from the public UI; a plain Settings page): pull keys from Android via WebUSB
-or paste them, fill the `ADMIN_TOKEN` (Worker base URL defaults to `NEXT_PUBLIC_LOOKUP_API`), and click
-**Send key to server** on the provider. Optional metadata: **Key label / note** and **Device metadata**.
+Use the internal `/dev` page (hidden from the public UI; tabbed Settings page): fill `ADMIN_TOKEN` in
+the top bar (Worker base URL defaults to `NEXT_PUBLIC_LOOKUP_API`), pull keys from Android via WebUSB on
+the **Pull from USB** tab or paste them on the **Push keys** tab, and click **Send to server** / **Send … to server**.
+Optional per-provider metadata: **Label / note** and **Device metadata**. The **Server key pool** table on
+**Push keys** lets you disable, enable/reset, or remove stored keys.
 Keys are stored in KV (encrypted if `ENCRYPTION_KEY` is set), not in D1; D1 stores only searched numbers and their results.
 
 For automation you can also use `curl`:
