@@ -2,23 +2,33 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Check, LoaderCircle, Phone, Search, Upload, X } from 'lucide-react';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PROVIDERS, getProvider, lookup } from '@/lib/providers';
 import { isManagedMode } from '@/lib/lookup-api';
 import { COUNTRIES, loadSettings } from '@/lib/settings';
 
 const REQUIRED_SECRETS = { eyecon: 'cid', truecaller: 'token' };
 const SECRET_LABELS = { eyecon: 'Client ID', truecaller: 'installationId' };
-const INSTALL_LINKS = {
-  eyecon: 'https://play.google.com/store/search?q=eyecon&c=apps',
-  truecaller: 'https://play.google.com/store/apps/details?id=com.truecaller',
-};
+const CSV_HEADERS = /^(phone|number|numbers|phone_number|msisdn)$/i;
+
 function parseNumbers(raw) {
   return String(raw ?? '')
     .split(/[\n,;]+/)
     .map((part) => part.trim().replace(/^["']|["']$/g, ''))
-    .filter((part) => part && !/^(phone|number|numbers|phone_number|msisdn)$/i.test(part));
+    .filter((part) => part && !CSV_HEADERS.test(part));
+}
+
+// One number per comma or new line; a leading 0 is replaced by the country code.
+function parseLookupNumbers(raw, code) {
+  return parseNumbers(raw)
+    .map((part) => {
+      const value = part.replace(/[^\d+]/g, '');
+      if (!/\d/.test(value)) return '';
+      if (value.startsWith('+')) return value;
+      const dialDigits = String(code ?? '').replace(/\D/g, '');
+      if (!dialDigits) return value;
+      return `${code}${value.replace(/^0/, '')}`;
+    })
+    .filter(Boolean);
 }
 
 function countryValue(dialCode) {
@@ -70,11 +80,6 @@ function formatCacheTimestamp(value) {
     minute: '2-digit',
     hour12: false,
   }).format(new Date(ms));
-}
-
-function readyLabel(count) {
-  if (!count) return 'No numbers yet';
-  return `${count} ${count === 1 ? 'number' : 'numbers'} ready`;
 }
 
 function SecretChip({ children }) {
@@ -256,7 +261,8 @@ export default function Home() {
   }
 
   const selectedCountry = COUNTRIES.find((country) => country.code === settings.dialCode);
-  const numberCount = parseNumbers(settings.number).length;
+  const lookupNumbers = parseLookupNumbers(settings.number, settings.dialCode);
+  const numberCount = lookupNumbers.length;
   const providerNames = selectedProviders.map((provider) => provider.name).join(' + ') || 'No sources';
 
   function patch(patchObject) {
@@ -268,6 +274,14 @@ export default function Home() {
     if (!providers.length) return;
     setError('');
     setSettings((previous) => ({ ...previous, providers, provider: providers[0] }));
+  }
+
+  function toggleProvider(id) {
+    const active = settings.providers.includes(id);
+    const next = active
+      ? settings.providers.filter((providerId) => providerId !== id)
+      : [...settings.providers, id];
+    changeProviders(next);
   }
 
   async function runLookups(numbers) {
@@ -332,7 +346,7 @@ export default function Home() {
 
   function submit(event) {
     event.preventDefault();
-    runLookups(parseNumbers(settings.number));
+    runLookups(lookupNumbers);
   }
 
   async function loadCsv(event) {
@@ -352,138 +366,85 @@ export default function Home() {
         <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-8 px-6 pt-6 pb-12">
 
           <section className="ui-panel">
-            <div className="flex flex-col gap-4 border-b border-border px-6 py-5 lg:flex-row lg:items-center lg:justify-between">
-              <div>
-                <h1 className="font-heading text-[22px] leading-7 font-bold tracking-[-0.25px] text-foreground">
-                  Look up a number
-                </h1>
-                <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
-                  Names from your enabled sources. Searches are cached server-side.
-                </p>
-              </div>
-
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <span className="kicker shrink-0">Sources</span>
-                <div
-                  className="segment-group flex w-full sm:w-auto"
-                  role="group"
-                  aria-label="Lookup providers"
-                >
-                  {PROVIDERS.map((provider) => {
-                    const active = settings.providers.includes(provider.id);
-                    return (
-                      <button
-                        key={provider.id}
-                        type="button"
-                        aria-pressed={active}
-                        data-active={active ? 'true' : undefined}
-                        onClick={() => {
-                          const next = active
-                            ? settings.providers.filter((id) => id !== provider.id)
-                            : [...settings.providers, provider.id];
-                          changeProviders(next);
-                        }}
-                        className="segment-button"
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-6 py-5">
+              <h1 className="font-heading text-[22px] leading-7 font-bold tracking-[-0.25px] text-foreground">
+                Look up a number
+              </h1>
+              <div role="group" aria-label="Sources" className="flex gap-2">
+                {PROVIDERS.map((provider) => {
+                  const on = settings.providers.includes(provider.id);
+                  return (
+                    <button
+                      key={provider.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => toggleProvider(provider.id)}
+                      className={`flex h-11 items-center gap-2.5 border pl-3 pr-4 text-sm font-semibold ${
+                        on
+                          ? 'border-brand-blue bg-blue-50 text-blue-700'
+                          : 'border-border bg-card text-foreground'
+                      }`}
+                    >
+                      <span
+                        className={`flex h-5 w-5 items-center justify-center ${
+                          on ? 'bg-brand-blue text-white' : 'border-2 border-slate-400'
+                        }`}
                       >
-                        {active && <Check className="size-3.5" strokeWidth={3} aria-hidden="true" />}
-                        {provider.name}
-                      </button>
-                    );
-                  })}
-                </div>
+                        {on && <Check size={14} strokeWidth={3.5} aria-hidden="true" />}
+                      </span>
+                      {provider.name}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            <form onSubmit={submit} className="flex flex-col gap-5 px-6 py-5">
-              <div className="flex flex-col gap-3 border-b border-border pb-4 md:flex-row md:items-center md:justify-between">
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="kicker">Mode</span>
-                  <RadioGroup
-                    value={settings.mode}
-                    onValueChange={(value) => patch({ mode: value })}
-                    className="segment-group segment-group-sm flex w-full sm:w-auto"
-                    aria-label="Lookup mode"
+            <form onSubmit={submit} className="p-6">
+              <div className="inline-flex border border-border">
+                {[
+                  ['callerid', 'Caller ID'],
+                  ['search', 'Name history'],
+                ].map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={settings.mode === id}
+                    onClick={() => patch({ mode: id })}
+                    className={`h-10 px-6 text-sm font-medium ${
+                      settings.mode === id ? 'bg-brand-blue text-white' : 'bg-card text-foreground'
+                    }`}
                   >
-                    <label
-                      htmlFor="mode-callerid"
-                      data-active={settings.mode === 'callerid' ? 'true' : undefined}
-                      className="segment-button segment-button-sm cursor-pointer"
-                    >
-                      <RadioGroupItem value="callerid" id="mode-callerid" className="sr-only radio-square" />
-                      Caller ID
-                    </label>
-                    <label
-                      htmlFor="mode-search"
-                      data-active={settings.mode === 'search' ? 'true' : undefined}
-                      className="segment-button segment-button-sm cursor-pointer"
-                    >
-                      <RadioGroupItem value="search" id="mode-search" className="sr-only radio-square" />
-                      Name history
-                    </label>
-                  </RadioGroup>
-                  <span className="hidden text-[12px] text-muted-foreground lg:inline">
-                    {settings.mode === 'callerid' ? 'Current caller' : 'Past names'}
-                  </span>
-                </div>
-
-                <div className="flex min-w-0 items-center gap-3 text-[12px] text-muted-foreground">
-                  {csvName && (
-                    <span className="max-w-[180px] truncate border-r border-border pr-3" title={csvName}>
-                      CSV · {csvName}
-                    </span>
-                  )}
-                  <span className="font-mono tabular-nums text-foreground">{readyLabel(numberCount)}</span>
-                </div>
+                    {label}
+                  </button>
+                ))}
               </div>
 
-              <div className="grid gap-4 md:grid-cols-12 md:items-start">
-                <div className="md:col-span-3">
-                  <label className="field-label" htmlFor="dial-code">
-                    Country code
+              <div className="mt-6 flex flex-col gap-4 sm:flex-row">
+                <div className="sm:w-[200px]">
+                  <label htmlFor="dial-code" className="mb-2 block text-sm font-semibold leading-9">
+                    Country
                   </label>
-                  <Select
+                  <select
+                    id="dial-code"
                     value={countryValue(settings.dialCode)}
-                    onValueChange={(value) => patch({ dialCode: value === 'custom' ? '' : value })}
+                    onChange={(event) =>
+                      patch({ dialCode: event.target.value === 'custom' ? '' : event.target.value })
+                    }
+                    className="h-11 w-full border border-border bg-card px-2.5 text-sm text-foreground"
                   >
-                    <SelectTrigger id="dial-code" className="control">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {COUNTRIES.map((country) => (
-                        <SelectItem
-                          key={country.code || 'custom'}
-                          value={country.code || 'custom'}
-                        >
-                          {country.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
-                    Leading 0 is stripped.
-                  </p>
+                    {COUNTRIES.map((country) => (
+                      <option key={country.code || 'custom'} value={country.code || 'custom'}>
+                        {country.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
-                <div className="md:col-span-6">
-                  <label className="field-label" htmlFor="phone-numbers">
-                    Phone numbers
-                    <span className="ml-auto normal-case tracking-normal text-muted-foreground">
-                      commas or new lines
-                    </span>
-                  </label>
-                  <textarea
-                    id="phone-numbers"
-                    rows={3}
-                    className="control control-textarea"
-                    value={settings.number}
-                    onChange={(event) => patch({ number: event.target.value })}
-                    placeholder={selectedCountry?.placeholder || '+880 17XX XXX XXX'}
-                  />
-                </div>
-
-                <div className="md:col-span-3">
-                  <span className="field-label">Actions</span>
-                  <div className="flex h-20 flex-col gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="mb-2 flex items-center justify-between gap-3">
+                    <label htmlFor="phone-numbers" className="text-sm font-semibold leading-9">
+                      Phone numbers
+                    </label>
                     <input
                       ref={csvInputRef}
                       type="file"
@@ -494,21 +455,29 @@ export default function Home() {
                     <button
                       type="button"
                       onClick={() => csvInputRef.current?.click()}
-                      className="btn btn-secondary h-9 w-full"
+                      className="flex h-9 items-center gap-2 border border-dashed border-slate-500 bg-slate-50 px-3.5 text-[13px] font-semibold hover:bg-slate-100"
                     >
-                      <Upload className="size-4 text-muted-foreground" aria-hidden="true" />
-                      Upload .csv
+                      <Upload size={16} aria-hidden="true" />
+                      {csvName ? `CSV · ${csvName}` : 'Choose .csv file'}
                     </button>
+                  </div>
+                  <textarea
+                    id="phone-numbers"
+                    value={settings.number}
+                    onChange={(event) => patch({ number: event.target.value })}
+                    placeholder={selectedCountry?.placeholder || '017XX XXX XXX'}
+                    className="h-28 w-full resize-y border border-border bg-card p-3 font-mono text-sm text-foreground"
+                  />
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-sm text-muted-foreground">
+                      {numberCount} {numberCount === 1 ? 'number' : 'numbers'}
+                    </span>
                     <button
                       type="submit"
-                      disabled={busy}
-                      className="btn btn-primary h-9 w-full"
+                      disabled={busy || !numberCount || !settings.providers.length}
+                      className="flex h-12 items-center gap-2 bg-brand-blue px-7 text-[15px] font-semibold text-white disabled:opacity-40"
                     >
-                      {busy ? (
-                        <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-                      ) : (
-                        <Search className="size-4" aria-hidden="true" />
-                      )}
+                      {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}
                       {busy ? 'Working…' : 'Look up'}
                     </button>
                   </div>
