@@ -93,7 +93,7 @@ function SecretChip({ children }) {
 function BrandHeader() {
   return (
     <header className="w-full border-b border-border bg-card">
-      <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-4 px-6 py-4">
+      <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <span className="flex size-9 shrink-0 items-center justify-center bg-brand-dark text-white">
             <Phone className="size-[18px]" aria-hidden="true" />
@@ -171,7 +171,7 @@ function NumberResult({ group }) {
           {names.map((item, index) => (
             <li
               key={item.name}
-              className={`grid grid-cols-[24px_minmax(0,1fr)] gap-3 px-5 py-3.5 ${
+              className={`grid grid-cols-[24px_minmax(0,1fr)] gap-2.5 px-4 py-3.5 sm:gap-3 sm:px-5 ${
                 index === 0 ? 'border-l-2 border-brand-blue bg-[#F8FAFF]' : ''
               }`}
             >
@@ -193,7 +193,7 @@ function NumberResult({ group }) {
           ))}
         </ol>
       ) : (
-        <div className="px-5 py-9 text-center">
+        <div className="px-4 py-9 text-center sm:px-5">
           <span className="mx-auto flex size-9 items-center justify-center border border-border bg-muted text-muted-foreground">
             <Search className="size-4" aria-hidden="true" />
           </span>
@@ -243,14 +243,14 @@ export default function Home() {
     return (
       <div className="flex min-h-screen flex-col">
         <header className="w-full border-b border-border bg-card">
-          <div className="mx-auto flex w-full max-w-4xl items-center gap-3 px-6 py-4">
+          <div className="mx-auto flex w-full max-w-4xl items-center gap-3 px-4 py-4 sm:px-6">
             <span className="flex size-9 items-center justify-center bg-brand-dark text-white">
               <Phone className="size-[18px]" aria-hidden="true" />
             </span>
             <span className="font-heading text-[18px] font-semibold">Caller ID Lookup</span>
           </div>
         </header>
-        <main className="mx-auto flex w-full max-w-4xl flex-1 items-start px-6 py-8">
+        <main className="mx-auto flex w-full max-w-4xl flex-1 items-start px-4 py-8 sm:px-6">
           <div className="ui-panel flex w-full items-center gap-3 px-6 py-5 text-[13px] text-muted-foreground">
             <LoaderCircle className="size-4 animate-spin text-brand-blue" aria-hidden="true" />
             Loading saved settings…
@@ -363,14 +363,14 @@ export default function Home() {
         <BrandHeader />
         <Toast message={error} onClose={() => setError('')} />
 
-        <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-8 px-6 pt-6 pb-12">
+        <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 pt-4 pb-10 sm:gap-8 sm:px-6 sm:pt-6 sm:pb-12">
 
           <section className="ui-panel">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-6 py-5">
-              <h1 className="font-heading text-[22px] leading-7 font-bold tracking-[-0.25px] text-foreground">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-4 sm:gap-4 sm:px-6 sm:py-5">
+              <h1 className="font-heading text-[20px] leading-7 font-bold tracking-[-0.25px] text-foreground sm:text-[22px]">
                 Look up a number
               </h1>
-              <div role="group" aria-label="Sources" className="flex gap-2">
+              <div role="group" aria-label="Sources" className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
                 {PROVIDERS.map((provider) => {
                   const on = settings.providers.includes(provider.id);
                   return (
@@ -379,7 +379,7 @@ export default function Home() {
                       type="button"
                       aria-pressed={on}
                       onClick={() => toggleProvider(provider.id)}
-                      className={`flex h-11 items-center gap-2.5 border pl-3 pr-4 text-sm font-semibold ${
+                      className={`flex h-11 w-full items-center gap-2.5 border pl-3 pr-3 text-sm font-semibold sm:w-auto sm:pr-4 ${
                         on
                           ? 'border-brand-blue bg-blue-50 text-blue-700'
                           : 'border-border bg-card text-foreground'
@@ -399,8 +399,8 @@ export default function Home() {
               </div>
             </div>
 
-            <form onSubmit={submit} className="p-6">
-              <div className="inline-flex border border-border">
+            <form onSubmit={submit} className="p-4 sm:p-6">
+              <div className="flex w-full border border-border sm:inline-flex sm:w-auto">
                 {[
                   ['callerid', 'Caller ID'],
                   ['search', 'Name history'],
@@ -410,7 +410,7 @@ export default function Home() {
                     type="button"
                     aria-pressed={settings.mode === id}
                     onClick={() => patch({ mode: id })}
-                    className={`h-10 px-6 text-sm font-medium ${
+                    className={`h-11 flex-1 px-3 text-sm font-medium sm:h-10 sm:flex-none sm:px-6 ${
                       settings.mode === id ? 'bg-brand-blue text-white' : 'bg-card text-foreground'
                     }`}
                   >
@@ -430,7 +430,7 @@ export default function Home() {
                     onChange={(event) =>
                       patch({ dialCode: event.target.value === 'custom' ? '' : event.target.value })
                     }
-                    className="h-11 w-full border border-border bg-card px-2.5 text-sm text-foreground"
+                    className="h-11 w-full border border-border bg-card px-2.5 text-base text-foreground sm:text-sm"
                   >
                     {COUNTRIES.map((country) => (
                       <option key={country.code || 'custom'} value={country.code || 'custom'}>
@@ -441,7 +441,7 @@ export default function Home() {
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <div className="mb-2 flex items-center justify-between gap-3">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
                     <label htmlFor="phone-numbers" className="text-sm font-semibold leading-9">
                       Phone numbers
                     </label>
@@ -455,10 +455,12 @@ export default function Home() {
                     <button
                       type="button"
                       onClick={() => csvInputRef.current?.click()}
-                      className="flex h-9 items-center gap-2 border border-dashed border-slate-500 bg-slate-50 px-3.5 text-[13px] font-semibold hover:bg-slate-100"
+                      className="flex h-10 min-w-0 max-w-full items-center gap-2 border border-dashed border-slate-500 bg-slate-50 px-3 text-[13px] font-semibold hover:bg-slate-100 sm:h-9 sm:px-3.5"
                     >
-                      <Upload size={16} aria-hidden="true" />
-                      {csvName ? `CSV · ${csvName}` : 'Choose .csv file'}
+                      <Upload size={16} className="shrink-0" aria-hidden="true" />
+                      <span className="truncate">
+                        {csvName ? `CSV · ${csvName}` : 'Choose .csv file'}
+                      </span>
                     </button>
                   </div>
                   <textarea
@@ -466,7 +468,7 @@ export default function Home() {
                     value={settings.number}
                     onChange={(event) => patch({ number: event.target.value })}
                     placeholder={selectedCountry?.placeholder || '017XX XXX XXX'}
-                    className="h-28 w-full resize-y border border-border bg-card p-3 font-mono text-sm text-foreground"
+                    className="h-28 w-full resize-y border border-border bg-card p-3 font-mono text-base text-foreground sm:text-sm"
                   />
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                     <span className="text-sm text-muted-foreground">
@@ -475,7 +477,7 @@ export default function Home() {
                     <button
                       type="submit"
                       disabled={busy || !numberCount || !settings.providers.length}
-                      className="flex h-12 items-center gap-2 bg-brand-blue px-7 text-[15px] font-semibold text-white disabled:opacity-40"
+                      className="flex h-12 w-full items-center justify-center gap-2 bg-brand-blue px-7 text-[15px] font-semibold text-white disabled:opacity-40 sm:w-auto"
                     >
                       {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}
                       {busy ? 'Working…' : 'Look up'}
@@ -511,7 +513,7 @@ export default function Home() {
           )}
 
           {!busy && results.length === 0 && (
-            <section className="border border-dashed border-border bg-card/60 px-6 py-10 text-center">
+            <section className="border border-dashed border-border bg-card/60 px-4 py-8 text-center sm:px-6 sm:py-10">
               <span className="mx-auto flex size-10 items-center justify-center border border-border bg-muted text-muted-foreground">
                 <Search className="size-5" aria-hidden="true" />
               </span>
